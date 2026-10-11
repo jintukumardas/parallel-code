@@ -1331,6 +1331,56 @@ export function listRunningAgentIds(): string[] {
   return [...new Set([...sessions.keys(), ...runningAgentChatIds()])];
 }
 
+/** How long a killed PTY gets to exit after SIGHUP before it is sent SIGKILL. */
+const KILL_GRACE_MS = 2_500;
+/** How long to wait after SIGKILL before giving up, so a close can never hang. */
+const KILL_HARD_CAP_MS = 2_000;
+
+/**
+ * Kill an agent and resolve once its PTY has exited, escalating to SIGKILL if
+ * it ignores the first signal. Never rejects, and resolves after a bounded
+ * wait even if the process is still alive. Use it before deleting files the
+ * agent may still be writing, such as its worktree.
+ */
+export function killAgentAndWait(agentId: string): Promise<void> {
+  const session = sessions.get(agentId);
+  if (!session) {
+    killAgent(agentId);
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let done = false;
+    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(graceTimer);
+      clearTimeout(capTimer);
+      exit.dispose();
+      resolve();
+    };
+    // Registered before the kill: the exit event may fire synchronously.
+    const exit = session.proc.onExit(finish);
+    const graceTimer = setTimeout(() => {
+      logWarn('pty', 'agent did not exit after kill; sending SIGKILL', { agentId });
+      try {
+        session.proc.kill('SIGKILL');
+      } catch (error) {
+        logDebug('pty', `SIGKILL failed ${agentId}`, { error });
+      }
+      capTimer = setTimeout(() => {
+        logWarn('pty', 'agent still running after SIGKILL; continuing without it', { agentId });
+        finish();
+      }, KILL_HARD_CAP_MS);
+    }, KILL_GRACE_MS);
+    try {
+      killAgent(agentId);
+    } catch (error) {
+      logDebug('pty', `kill failed ${agentId}`, { error });
+    }
+  });
+}
+
 export function countRunningAgents(): number {
   return listRunningAgentIds().length;
 }

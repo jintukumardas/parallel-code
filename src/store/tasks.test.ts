@@ -2525,6 +2525,37 @@ describe('closeTask — IPC cleanup ordering', () => {
     },
   );
 
+  it('kills agents and shells concurrently, before DeleteTask', async () => {
+    mockTasks['task-1'] = {
+      agentIds: ['agent-1', 'agent-2'],
+      shellAgentIds: ['shell-1'],
+      gitIsolation: 'worktree',
+      branchName: 'task/x',
+      worktreePath: '/repo/.worktrees/task/x',
+      projectId: 'proj-1',
+    };
+    const pendingKills = new Map<string, () => void>();
+    const order: string[] = [];
+    mockInvoke.mockImplementation((channel: string, args?: { agentId?: string }) => {
+      if (channel === IPC.KillAgent && args?.agentId) {
+        const id = args.agentId;
+        return new Promise<void>((resolve) => pendingKills.set(id, resolve));
+      }
+      order.push(channel);
+      return Promise.resolve(undefined);
+    });
+
+    const closing = closeTask('task-1');
+    await vi.waitFor(() => expect(pendingKills.size).toBe(3));
+    expect(order).not.toContain(IPC.DeleteTask);
+
+    for (const resolve of pendingKills.values()) resolve();
+    await closing;
+
+    expect(order).toContain(IPC.DeleteTask);
+    expect(mockTasks['task-1']?.closingStatus).toBe('removing');
+  });
+
   it('passes the teardown script to DeleteTask and shows its failure', async () => {
     mockTasks['task-1'] = {
       name: 'Fix login',

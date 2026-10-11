@@ -975,3 +975,32 @@ describe('ensureClaudeSandboxFiles', () => {
     ).toBe('# example skill\n');
   });
 });
+
+describe('removeWorktree fallback removal', () => {
+  it('deletes an unregistered worktree directory asynchronously without following symlinks', async () => {
+    const root = initRepository();
+    const branch = 'task-unregistered';
+    const worktree = path.join(root, '.worktrees', branch);
+    fs.mkdirSync(path.join(worktree, 'nested'), { recursive: true });
+    fs.writeFileSync(path.join(worktree, 'nested', 'file.txt'), 'x');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'parallel-code-outside-'));
+    tempDirs.push(outside);
+    fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep');
+    fs.symlinkSync(outside, path.join(worktree, 'node_modules'));
+
+    const rmSpy = vi.spyOn(fs.promises, 'rm');
+    const rmSyncSpy = vi.spyOn(fs, 'rmSync');
+    try {
+      // Not a registered worktree, so `git worktree remove` fails and the
+      // direct-removal fallback runs.
+      await removeWorktree(root, branch, false);
+      expect(rmSpy).toHaveBeenCalledWith(worktree, { recursive: true, force: true });
+      expect(rmSyncSpy).not.toHaveBeenCalled();
+    } finally {
+      rmSpy.mockRestore();
+      rmSyncSpy.mockRestore();
+    }
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep');
+  });
+});

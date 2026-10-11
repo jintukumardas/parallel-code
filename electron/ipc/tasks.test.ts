@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createWorktree: vi.fn(),
   removeWorktree: vi.fn(),
+  killAgentAndWait: vi.fn((_agentId: string) => Promise.resolve()),
   resolvePrCheckout: vi.fn(),
   localBranchExists: vi.fn(),
   remoteBranchExists: vi.fn(),
@@ -18,7 +19,10 @@ vi.mock('./git.js', async (importOriginal) => ({
   createWorktree: mocks.createWorktree,
   removeWorktree: mocks.removeWorktree,
 }));
-vi.mock('./pty.js', () => ({ killAgent: vi.fn(), notifyAgentListChanged: vi.fn() }));
+vi.mock('./pty.js', () => ({
+  killAgentAndWait: mocks.killAgentAndWait,
+  notifyAgentListChanged: vi.fn(),
+}));
 vi.mock('./plans.js', () => ({ stopPlanWatcher: vi.fn() }));
 vi.mock('../github/pr-checkout.js', () => ({
   resolvePrCheckout: mocks.resolvePrCheckout,
@@ -343,5 +347,39 @@ describe('createPrTask', () => {
     const projectRoot = setup({ pr: { headRefName: null } });
     const task = await createPrTask(projectRoot, 5, [], 'task');
     expect(task.branch_name).toMatch(/^task\/pr-5-[0-9a-f]{6}$/);
+  });
+});
+
+describe('deleteTask', () => {
+  it('waits for every agent to exit, in parallel, before removing the worktree', async () => {
+    mocks.removeWorktree.mockClear();
+    const exits = new Map<string, () => void>();
+    mocks.killAgentAndWait.mockImplementation(
+      (agentId: string) => new Promise<void>((resolve) => exits.set(agentId, resolve)),
+    );
+    mocks.removeWorktree.mockResolvedValue(undefined);
+
+    const deletion = deleteTask({
+      agentIds: ['agent-1', 'shell-1'],
+      branchName: 'task/x',
+      deleteBranch: true,
+      projectRoot: '/repo',
+      worktreePath: '/repo/.worktrees/task/x',
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect([...exits.keys()]).toEqual(['agent-1', 'shell-1']);
+    exits.get('agent-1')?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(mocks.removeWorktree).not.toHaveBeenCalled();
+
+    exits.get('shell-1')?.();
+    await deletion;
+    expect(mocks.removeWorktree).toHaveBeenCalledWith(
+      '/repo',
+      'task/x',
+      true,
+      '/repo/.worktrees/task/x',
+    );
   });
 });

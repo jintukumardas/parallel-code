@@ -111,6 +111,7 @@ import {
   getAgentPromptSnapshot,
   isDockerAvailable,
   killAgent,
+  killAgentAndWait,
   killAllAgents,
   listRunningAgentIds,
   listBusyShellIds,
@@ -3003,6 +3004,64 @@ describe('subscribeToAgentRendered', () => {
       expect(trimmed).toContain('line-499');
     } finally {
       setRemoteHistory(false);
+    }
+  });
+});
+
+describe('killAgentAndWait', () => {
+  async function spawnStubbornAgent() {
+    const agentId = nextAgentId();
+    await spawnAgent(createMockNotify(), buildSpawnArgs({ agentId, dockerMode: false }));
+    const results = mockPtySpawn.mock.results;
+    const proc = results[results.length - 1]?.value;
+    if (!proc) throw new Error('PTY was not spawned');
+    // Ignore signals until the test emits the exit itself.
+    proc.kill.mockImplementation(() => {});
+    return { agentId, proc };
+  }
+
+  it('resolves only once the PTY has exited', async () => {
+    const { proc, agentId } = await spawnStubbornAgent();
+    let settled = false;
+    const waiting = killAgentAndWait(agentId).then(() => {
+      settled = true;
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(proc.kill).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    proc.emitExit({ exitCode: 0, signal: 1 });
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it('resolves immediately for an agent that is not running', async () => {
+    await expect(killAgentAndWait('no-such-agent')).resolves.toBeUndefined();
+  });
+
+  it('escalates to SIGKILL and gives up after a hard cap', async () => {
+    const { proc, agentId } = await spawnStubbornAgent();
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const waiting = killAgentAndWait(agentId).then(() => {
+        settled = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(2_499);
+      expect(proc.kill).not.toHaveBeenCalledWith('SIGKILL');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(proc.kill).toHaveBeenCalledWith('SIGKILL');
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      await waiting;
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      // Let afterEach's killAllAgents see the session exit.
+      proc.emitExit({ exitCode: 0, signal: 9 });
     }
   });
 });

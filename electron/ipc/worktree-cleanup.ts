@@ -39,14 +39,14 @@ export interface ForeignOwnedEntry {
  * Symlinks are inspected but never followed — a symlinked `node_modules` must
  * not drag the scan into the main checkout.
  */
-export function findForeignOwnedEntries(
+export async function findForeignOwnedEntries(
   root: string,
   uid: number,
   limit = MAX_REPORTED,
-): ForeignOwnedEntry[] {
+): Promise<ForeignOwnedEntry[]> {
   const found: ForeignOwnedEntry[] = [];
   try {
-    const rootStat = fs.lstatSync(root);
+    const rootStat = await fs.promises.lstat(root);
     if (rootStat.uid !== uid) found.push({ path: root, uid: rootStat.uid });
   } catch {
     return found;
@@ -58,7 +58,7 @@ export function findForeignOwnedEntries(
     const dir = stack.pop() as string;
     let entries: fs.Dirent[];
     try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
     } catch {
       continue; // unreadable directory — nothing more we can learn from it
     }
@@ -67,7 +67,7 @@ export function findForeignOwnedEntries(
       const full = path.join(dir, entry.name);
       let stat: fs.Stats;
       try {
-        stat = fs.lstatSync(full);
+        stat = await fs.promises.lstat(full);
       } catch {
         continue;
       }

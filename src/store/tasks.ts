@@ -683,13 +683,12 @@ export async function closeTask(taskId: string): Promise<void> {
       removeTaskFromStore(taskId, [...agentIds, ...shellAgentIds]);
       return;
     }
-    // Kill agents
-    for (const agentId of agentIds) {
-      await invoke(IPC.KillAgent, { agentId }).catch(console.error);
-    }
-    for (const shellId of shellAgentIds) {
-      await invoke(IPC.KillAgent, { agentId: shellId }).catch(console.error);
-    }
+    // Kill agents and shells concurrently; DeleteTask waits for them to exit.
+    await Promise.all(
+      [...agentIds, ...shellAgentIds].map((agentId) =>
+        invoke(IPC.KillAgent, { agentId }).catch(console.error),
+      ),
+    );
 
     // Skip git cleanup for direct mode (no worktree/branch) and imported worktrees (user-owned).
     // Their checkout stays, so the task's reasoning reports must be removed on their own.

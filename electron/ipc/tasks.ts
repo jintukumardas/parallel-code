@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import { createWorktree, removeWorktree, worktreePathFor } from './git.js';
-import { killAgent, notifyAgentListChanged } from './pty.js';
+import { killAgentAndWait, notifyAgentListChanged } from './pty.js';
 import { stopPlanWatcher } from './plans.js';
 import { recordWorktreeIntent } from './worktree-intents.js';
 import { localBranchExists, remoteBranchExists, resolvePrCheckout } from '../github/pr-checkout.js';
@@ -135,13 +135,9 @@ interface DeleteTaskOpts {
 
 export async function deleteTask(opts: DeleteTaskOpts): Promise<DeleteTaskResult> {
   if (opts.taskId) stopPlanWatcher(opts.taskId);
-  for (const agentId of opts.agentIds) {
-    try {
-      killAgent(agentId);
-    } catch {
-      /* already dead */
-    }
-  }
+  // Wait for every agent and shell to exit: a process still writing into the
+  // worktree makes `git worktree remove` fail and forces the slow fallback.
+  await Promise.all(opts.agentIds.map((agentId) => killAgentAndWait(agentId).catch(() => {})));
   // After the agents are gone (nothing writes into the worktree any more) and
   // before removal. A failing teardown is reported, not fatal: blocking the
   // close on it would trap the task behind a script the user may not control.

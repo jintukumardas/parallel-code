@@ -24,19 +24,19 @@ afterEach(() => {
 });
 
 describe('findForeignOwnedEntries', () => {
-  it('returns nothing when every entry belongs to the current user', () => {
+  it('returns nothing when every entry belongs to the current user', async () => {
     const root = makeTree();
     fs.mkdirSync(path.join(root, 'packages/app/node_modules/.cache'), { recursive: true });
     fs.writeFileSync(path.join(root, 'packages/app/node_modules/.cache/x'), 'y');
 
-    expect(findForeignOwnedEntries(root, OWN_UID)).toEqual([]);
+    expect(await findForeignOwnedEntries(root, OWN_UID)).toEqual([]);
   });
 
-  it('reports entries owned by another uid without descending into them', () => {
+  it('reports entries owned by another uid without descending into them', async () => {
     const root = makeTree();
     fs.mkdirSync(path.join(root, 'packages/app/node_modules/.cache/jiti'), { recursive: true });
 
-    const found = findForeignOwnedEntries(root, FOREIGN_UID);
+    const found = await findForeignOwnedEntries(root, FOREIGN_UID);
 
     // `packages` is itself a blocker, so its children add nothing to the report.
     expect(found).toEqual([
@@ -45,26 +45,26 @@ describe('findForeignOwnedEntries', () => {
     ]);
   });
 
-  it('caps the number of reported entries', () => {
+  it('caps the number of reported entries', async () => {
     const root = makeTree();
     for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(root, `file-${i}`), 'x');
 
-    expect(findForeignOwnedEntries(root, FOREIGN_UID, 3)).toHaveLength(3);
+    expect(await findForeignOwnedEntries(root, FOREIGN_UID, 3)).toHaveLength(3);
   });
 
-  it('does not follow symlinked directories out of the worktree', () => {
+  it('does not follow symlinked directories out of the worktree', async () => {
     const root = makeTree();
     const outside = makeTree();
     fs.writeFileSync(path.join(outside, 'deep-file'), 'x');
     fs.symlinkSync(outside, path.join(root, 'node_modules'));
 
-    const found = findForeignOwnedEntries(root, FOREIGN_UID, 10);
+    const found = await findForeignOwnedEntries(root, FOREIGN_UID, 10);
 
     expect(found.map((e) => e.path)).not.toContain(path.join(outside, 'deep-file'));
   });
 
-  it('returns nothing when the worktree is already gone', () => {
-    expect(findForeignOwnedEntries('/definitely/not/here', OWN_UID)).toEqual([]);
+  it('returns nothing when the worktree is already gone', async () => {
+    expect(await findForeignOwnedEntries('/definitely/not/here', OWN_UID)).toEqual([]);
   });
 });
 

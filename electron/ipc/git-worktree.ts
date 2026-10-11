@@ -258,7 +258,7 @@ async function removeWorktreeDir(repoRoot: string, worktreePath: string): Promis
 
   const uid = process.getuid?.() ?? -1;
   const gid = process.getgid?.() ?? -1;
-  const foreign = findForeignOwnedEntries(worktreePath, uid);
+  const foreign = await findForeignOwnedEntries(worktreePath, uid);
   if (foreign.length === 0) throw rmError;
 
   const reclaimFailure = await reclaimOwnership(worktreePath, uid, gid);
@@ -275,14 +275,18 @@ async function removeWorktreeDir(repoRoot: string, worktreePath: string): Promis
   );
 }
 
-/** Delete a directory tree, retrying with backoff. Returns the last error, or undefined on success. */
+/**
+ * Delete a directory tree, retrying with backoff. Returns the last error, or undefined on success.
+ * Async so a large tree does not block the main process; like `rmSync`, it
+ * unlinks symlinks without following them.
+ */
 async function removeDirWithRetries(dirPath: string): Promise<unknown> {
   const delays = [0, 500, 1500, 3000];
   let lastErr: unknown;
   for (const delay of delays) {
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
     try {
-      fs.rmSync(dirPath, { recursive: true, force: true });
+      await fs.promises.rm(dirPath, { recursive: true, force: true });
       return undefined;
     } catch (e) {
       lastErr = e;

@@ -243,7 +243,19 @@ export function PromptInput(props: PromptInputProps) {
       return;
     }
 
-    const currentText = text().trim();
+    // Already sent this prompt to this launch — check before filling, so a
+    // queued prompt that outlived its delivery can't put itself back into an
+    // emptied box. The generation is tracked here, unlike launchGeneration(),
+    // so a relaunch re-runs this and the new session still gets the prompt.
+    const sent = autoSentInitialPrompt();
+    if (sent?.text === ip && sent.generation === store.agents[props.agentId]?.generation) return;
+
+    // untrack: this effect fills the box, it must not re-run because of what is
+    // in it.  Tracking `text()` here resurrects the prompt — clearing the box
+    // re-satisfies the "don't clobber the user's typing" guard below, so the
+    // message the user just deleted is written straight back.  User edits are
+    // handled by the cancel effect below instead.
+    const currentText = untrack(() => text().trim());
     if (currentText && currentText !== ip) return;
     setText(ip);
     setTaskPromptDraftActive(props.taskId, false);
@@ -266,8 +278,6 @@ export function PromptInput(props: PromptInputProps) {
       // Keep the queued instruction editable, but never type it into a picker.
       return;
     }
-    const sent = autoSentInitialPrompt();
-    if (sent?.text === ip && sent.generation === launchGeneration()) return;
 
     const taskId = props.taskId;
     const agentId = props.agentId;
@@ -522,6 +532,19 @@ export function PromptInput(props: PromptInputProps) {
 
       trySend();
     }, QUIESCENCE_POLL_MS);
+  });
+
+  // Editing the box while a queued prompt waits hands the field to the user:
+  // cancel the pending auto-send so it can't fire their half-typed text.  This
+  // is one-way — emptying the box afterwards must not re-arm it, which is why
+  // the effect above no longer watches the text.
+  createEffect(() => {
+    const current = text().trim();
+    const ip = untrack(() => props.initialPrompt?.trim() ?? '');
+    if (!ip || current === ip) return;
+    if (!cleanupAutoSend) return;
+    cleanupAutoSend();
+    cleanupAutoSend = undefined;
   });
 
   createEffect(() => {

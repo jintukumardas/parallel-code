@@ -110,6 +110,7 @@ import type {
   RemoteCiStatus,
   RemoteCloseResult,
   RemoteCloudHandoff,
+  RemoteCreatedTerminal,
   RemoteMergeReadiness,
   RemoteProjectChatSendResult,
   RemoteTaskContext,
@@ -747,6 +748,9 @@ export function registerAllHandlers(win: BrowserWindow): void {
   const taskContext = new Map<string, RemoteTaskContext>();
   // Not part of the context: a task that has a process again must not keep the flag.
   const suspendedTasks = new Set<string>();
+  // Open standalone terminals (id -> name), pushed by the renderer with the task
+  // statuses, so phones can list and open them like tasks.
+  const standaloneTerminals = new Map<string, string>();
 
   // --- MCP coordinator (lazy — only loaded when coordinator mode is enabled) ---
   let coordinatorHandlersRegistered = false;
@@ -2234,6 +2238,9 @@ export function registerAllHandlers(win: BrowserWindow): void {
     getAgentChoices: () => callRenderer<RemoteAgentChoice[]>(IPC.Remote_GetAgentsRequest, {}),
     createTaskFromMobile: (req: MobileTaskRequest) =>
       callRenderer<{ taskId: string }>(IPC.Remote_CreateTaskRequest, req),
+    createTerminalFromMobile: () =>
+      callRenderer<RemoteCreatedTerminal>(IPC.Remote_CreateTerminalRequest, {}),
+    getTerminalName: (terminalId: string) => standaloneTerminals.get(terminalId),
     getTaskNotes: (taskId: string) =>
       callRenderer<{ notes: string }>(IPC.Remote_GetNotesRequest, { taskId }).then((r) => r.notes),
     setTaskNotes: (taskId: string, notes: string) =>
@@ -2335,6 +2342,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
             waiting?: unknown;
           }
         >;
+        terminals?: Record<string, unknown>;
       },
     ) => {
       const statuses = args?.statuses;
@@ -2342,6 +2350,12 @@ export function registerAllHandlers(win: BrowserWindow): void {
       taskAttention.clear();
       taskContext.clear();
       suspendedTasks.clear();
+      standaloneTerminals.clear();
+      if (args.terminals && typeof args.terminals === 'object') {
+        for (const [terminalId, name] of Object.entries(args.terminals)) {
+          if (typeof name === 'string') standaloneTerminals.set(terminalId, name.slice(0, 200));
+        }
+      }
       if (args.contexts && typeof args.contexts === 'object') {
         for (const [taskId, context] of Object.entries(args.contexts)) {
           if (!context || typeof context !== 'object') continue;

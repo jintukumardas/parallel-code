@@ -12,6 +12,8 @@ import { clearPairedToken } from './auth';
 import { readLocal, writeLocal } from './storage';
 import { messageForTerminal, terminalBufferText } from './terminalText';
 import { TaskHeader } from './TaskHeader';
+import { OutputView } from './OutputView';
+import { BufferReader, type OutputLine } from './outputLines';
 import { needsYou } from './attention';
 import { MAX_SCROLL_LINES } from '../../electron/remote/protocol';
 import {
@@ -57,6 +59,18 @@ const openRemoteHttpLink = createTerminalHttpLinkHandler({
   },
 });
 
+// The Output view's text size, which A−/A+ change while it shows.
+const OUTPUT_MIN_FONT = 10;
+const OUTPUT_MAX_FONT = 22;
+const OUTPUT_DEFAULT_FONT = 14;
+
+function savedOutputFont(): number {
+  const size = Number(readLocal('output-font'));
+  return size >= OUTPUT_MIN_FONT && size <= OUTPUT_MAX_FONT ? size : OUTPUT_DEFAULT_FONT;
+}
+
+type DetailView = 'output' | 'terminal' | 'notes' | 'diff';
+
 /** Where the composer keeps its draft: per agent, or per project for Project chat. */
 function replyDraftKey(agentId: string, projectChat: string | undefined): string {
   return projectChat ? `reply:project-chat:${projectChat}` : `reply:${agentId}`;
@@ -85,7 +99,35 @@ export function AgentDetail(props: AgentDetailProps) {
   const [sent, setSent] = createSignal(false);
   // Why a message handed to Project chat waits, when it does.
   const [queued, setQueued] = createSignal('');
-  const [view, setView] = createSignal<'terminal' | 'notes' | 'diff'>('terminal');
+  // Output: the terminal read as wrapped text, which scrolls natively on a phone.
+  // Terminal: the desktop's grid, for menus and full-screen agent UIs that need it.
+  // Tasks open on whichever of the two was chosen last. Project chat has no
+  // tabs, so it keeps the grid.
+  const [view, setView] = createSignal<DetailView>(
+    // eslint-disable-next-line solid/reactivity -- the parent keys this component by agent
+    props.projectChat || readLocal('output-view') === 'terminal' ? 'terminal' : 'output',
+  );
+  // Output view text, read from the emulator's buffer after each write.
+  const reader = new BufferReader();
+  const [outputLines, setOutputLines] = createSignal<OutputLine[]>([]);
+  const [outputFont, setOutputFont] = createSignal(savedOutputFont());
+  const [outputAtBottom, setOutputAtBottom] = createSignal(true);
+  // Bumped to jump the Output view to its latest line.
+  const [outputJump, setOutputJump] = createSignal(0);
+  let readTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Re-read the buffer soon; streaming output arrives many times a second. */
+  function scheduleRead() {
+    if (readTimer !== undefined) return;
+    readTimer = setTimeout(() => {
+      readTimer = undefined;
+      if (!disposed && term) setOutputLines(reader.read(term));
+    }, 120);
+  }
+  function changeOutputFont(delta: number) {
+    const size = Math.max(OUTPUT_MIN_FONT, Math.min(OUTPUT_MAX_FONT, outputFont() + delta));
+    setOutputFont(size);
+    writeLocal('output-font', String(size));
+  }
   // Bumped to force the diff tab to refetch; the resource keys on it.
   const [diffToken, setDiffToken] = createSignal(0);
   // Which step the Finish dialog shows, or undefined while it is closed.
@@ -130,11 +172,13 @@ export function AgentDetail(props: AgentDetailProps) {
   const [notesSaved, setNotesSaved] = createSignal(false);
   const agent = () => agents().find((a) => a.agentId === props.agentId);
   const taskId = () => agent()?.taskId;
+  // A standalone desktop terminal: a plain shell, without a task's notes, diff or Finish.
+  const isTerminal = () => agent()?.kind === 'terminal';
   // Project chat is pinned apart from the tasks, so moving between tasks skips it.
   const nextAttentionTask = () =>
     agents().find((a) => a.agentId !== props.agentId && !a.projectChat && needsYou(a));
   const nextTask = () => {
-    const list = agents().filter((a) => !a.projectChat);
+    const list = agents().filter((a) => !a.projectChat && a.kind !== 'terminal');
     if (list.length < 2) return undefined;
     return list[(list.findIndex((a) => a.agentId === props.agentId) + 1) % list.length];
   };
@@ -280,11 +324,14 @@ export function AgentDetail(props: AgentDetailProps) {
       const followTerminal = terminalBottom();
       // Reset parser and screen so reconnecting cannot duplicate an old frame.
       term.reset();
+      reader.reset();
       resetHistoryOffset();
       term.resize(Math.max(1, cols || 80), Math.max(1, rows || 24));
       fitTerminal();
       term.write(base64ToUint8Array(data), () => {
         updateOutput();
+        if (term) setOutputLines(reader.read(term));
+        setOutputJump((n) => n + 1);
         cancelAnimationFrame(terminalFrame);
         terminalFrame = requestAnimationFrame(() => {
           if (disposed) return;
@@ -294,12 +341,18 @@ export function AgentDetail(props: AgentDetailProps) {
       });
     });
     const cleanupOutput = onOutput(props.agentId, (data) =>
-      term?.write(base64ToUint8Array(data), updateOutput),
+      term?.write(base64ToUint8Array(data), () => {
+        updateOutput();
+        scheduleRead();
+      }),
     );
     // Follow the PTY's width, or the agent's later lines wrap at the wrong column.
     // xterm parses queued output before resizing, so earlier lines keep their width.
     const cleanupSize = onTerminalSize(props.agentId, (cols, rows) => {
       term?.resize(cols, rows);
+      // A resize reflows the buffer, so the rows the Output view cached are stale.
+      reader.reset();
+      scheduleRead();
       fitTerminal();
     });
     subscribeAgent(props.agentId);
@@ -466,6 +519,8 @@ export function AgentDetail(props: AgentDetailProps) {
       renderListener.dispose();
       parsedListener.dispose();
       bufferListener.dispose();
+      clearTimeout(readTimer);
+      reader.dispose();
       term?.dispose();
       term = undefined;
     });
@@ -610,7 +665,7 @@ export function AgentDetail(props: AgentDetailProps) {
 
   const composerPlaceholder = () => {
     if (props.projectChat) return 'Message Project chat…';
-    if (bashMode()) return 'Shell command…';
+    if (bashMode() || isTerminal()) return 'Shell command…';
     return agent()?.attention === 'needs_input' ? 'Reply to agent…' : 'Message agent…';
   };
 
@@ -641,7 +696,8 @@ export function AgentDetail(props: AgentDetailProps) {
     if (textView) textView.scrollTop = position * textView.scrollHeight;
   }
 
-  function selectView(next: 'terminal' | 'notes' | 'diff') {
+  function selectView(next: DetailView) {
+    if (next === 'output' || next === 'terminal') writeLocal('output-view', next);
     const wasDiff = view() === 'diff';
     setSelectableText(undefined);
     setView(next);
@@ -652,6 +708,7 @@ export function AgentDetail(props: AgentDetailProps) {
       if (!disposed) {
         fitTerminal();
         if (next === 'terminal') jumpToLatest();
+        if (next === 'output') setOutputJump((n) => n + 1);
       }
     });
   }
@@ -664,7 +721,7 @@ export function AgentDetail(props: AgentDetailProps) {
         onBack={props.onBack}
         onNeedsPairing={props.onNeedsPairing}
       >
-        <Show when={taskId() && !props.projectChat}>
+        <Show when={taskId() && !props.projectChat && !isTerminal()}>
           <button class="mobile-button" onClick={() => setFinishStep('finish')}>
             Finish
           </button>
@@ -691,9 +748,15 @@ export function AgentDetail(props: AgentDetailProps) {
           <nav class="mobile-view-tabs" aria-label="Task views">
             <For
               each={[
+                { id: 'output' as const, label: 'Output' },
                 { id: 'terminal' as const, label: 'Terminal' },
-                { id: 'notes' as const, label: 'Notes' },
-                { id: 'diff' as const, label: 'Diff' },
+                // A standalone terminal has no task, so no notes or diff.
+                ...(isTerminal()
+                  ? []
+                  : [
+                      { id: 'notes' as const, label: 'Notes' },
+                      { id: 'diff' as const, label: 'Diff' },
+                    ]),
               ]}
             >
               {(tab) => (
@@ -703,6 +766,26 @@ export function AgentDetail(props: AgentDetailProps) {
               )}
             </For>
           </nav>
+        </Show>
+        <Show when={view() === 'output'}>
+          <div class="mobile-text-size" role="group" aria-label="Output text size">
+            <button
+              class="mobile-button"
+              aria-label="Smaller output text"
+              disabled={outputFont() <= OUTPUT_MIN_FONT}
+              onClick={() => changeOutputFont(-1)}
+            >
+              A−
+            </button>
+            <button
+              class="mobile-button"
+              aria-label="Larger output text"
+              disabled={outputFont() >= OUTPUT_MAX_FONT}
+              onClick={() => changeOutputFont(1)}
+            >
+              A+
+            </button>
+          </div>
         </Show>
         <Show when={view() === 'terminal'}>
           <div class="mobile-text-size" role="group" aria-label="Terminal text size">
@@ -740,6 +823,19 @@ export function AgentDetail(props: AgentDetailProps) {
         </Show>
       </div>
       <div ref={outputArea} class="mobile-output-area">
+        {/* Kept mounted, so its scroll position survives a visit to another tab. */}
+        <div
+          class="mobile-output-pane"
+          classList={{ 'mobile-output-hidden': view() !== 'output' }}
+          aria-hidden={view() !== 'output'}
+        >
+          <OutputView
+            lines={outputLines()}
+            fontSize={outputFont()}
+            scrollToEndSignal={outputJump()}
+            onAtBottomChange={setOutputAtBottom}
+          />
+        </div>
         <div
           ref={terminalScroller}
           onScroll={updateTerminalBottom}
@@ -808,6 +904,26 @@ export function AgentDetail(props: AgentDetailProps) {
             </p>
           </div>
         </Show>
+        <Show when={view() === 'output'}>
+          <div class="mobile-output-actions">
+            <Show when={nextAttentionTask()}>
+              {(next) => (
+                <button
+                  class="mobile-button mobile-next-task"
+                  aria-label={`Next task needing you: ${next().taskName}`}
+                  onClick={() => props.onNextTask(next().taskId)}
+                >
+                  Next task →
+                </button>
+              )}
+            </Show>
+            <Show when={!outputAtBottom()}>
+              <button class="mobile-button" onClick={() => setOutputJump((n) => n + 1)}>
+                ↓ Latest output
+              </button>
+            </Show>
+          </div>
+        </Show>
         <Show when={view() === 'terminal' && selectableText() === undefined}>
           <div class="mobile-output-actions">
             <Show when={nextAttentionTask()}>
@@ -830,12 +946,12 @@ export function AgentDetail(props: AgentDetailProps) {
         </Show>
       </div>
       {/* The composer types into the agent's terminal, so it belongs to the
-          terminal view only. The notes footer belongs to Notes alone, and the
-          read-only Diff tab gets neither. */}
+          Output and Terminal views only. The notes footer belongs to Notes alone,
+          and the read-only Diff tab gets neither. */}
       <Show
         when={view() === 'notes'}
         fallback={
-          <Show when={view() === 'terminal'}>
+          <Show when={view() === 'terminal' || view() === 'output'}>
             <div class="mobile-composer-dock">
               {/* Notices float above the composer instead of growing it, so the
                   terminal keeps its rows and nothing jumps while typing. */}

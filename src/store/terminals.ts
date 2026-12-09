@@ -25,9 +25,14 @@ const REMOVE_ANIMATION_MS = 160;
 // Under reduced motion nothing animates, so a closed task need not linger.
 const removeDelayMs = () => (prefersMotion() ? REMOVE_ANIMATION_MS : 0);
 
-export function createTerminal(): void {
+/**
+ * Open a standalone terminal. Returns it, or null when debounced (a repeat
+ * within 300ms of the previous one). `activate: false` adds it without moving
+ * the desktop's focus to it, as for a terminal a phone asked for.
+ */
+export function createTerminal(opts: { activate?: boolean } = {}): Terminal | null {
   const now = Date.now();
-  if (now - lastCreateTime < 300) return;
+  if (now - lastCreateTime < 300) return null;
   lastCreateTime = now;
 
   terminalCounter++;
@@ -39,6 +44,7 @@ export function createTerminal(): void {
 
   setStore('terminals', id, terminal);
   setStore('taskOrder', store.taskOrder.length, id);
+  if (opts.activate === false) return terminal;
   setStore('focusedPanel', id, 'terminal');
   closeProjectPages();
   setStore('activeTaskId', id);
@@ -51,6 +57,7 @@ export function createTerminal(): void {
       .querySelector<HTMLElement>(`[data-task-id="${CSS.escape(id)}"]`)
       ?.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'instant' });
   });
+  return terminal;
 }
 
 export async function closeTerminal(terminalId: string): Promise<void> {

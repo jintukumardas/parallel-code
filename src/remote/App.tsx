@@ -8,7 +8,8 @@ import {
   Switch,
   Match,
 } from 'solid-js';
-import { initAuth, getPairedToken } from './auth';
+import { initAuth, getPairedToken, clearPairedToken } from './auth';
+import { createTerminal, ApiError } from './api';
 import { connect, reconnect, agents, status, needsConnection, canControl } from './ws';
 import { AgentList } from './AgentList';
 import { AgentDetail } from './AgentDetail';
@@ -29,6 +30,7 @@ export function App() {
   const [ready, setReady] = createSignal(false);
   const [createdTaskId, setCreatedTaskId] = createSignal('');
   const [createdName, setCreatedName] = createSignal('');
+  const [createdIsTerminal, setCreatedIsTerminal] = createSignal(false);
   // The task a board card's Merge or Close opened, so its screen starts on Finish.
   // Taken once by that screen, so a later remount does not reopen the dialog.
   const [finishOnOpen, setFinishOnOpen] = createSignal<{ id: string; step: FinishStep }>();
@@ -69,6 +71,35 @@ export function App() {
   function startNewTask() {
     navigate('new');
     if (!getPairedToken()) pairForTask();
+  }
+
+  const [openingTerminal, setOpeningTerminal] = createSignal(false);
+  const [terminalError, setTerminalError] = createSignal('');
+  // Opening a terminal needs the paired token too. The desktop starts its shell
+  // once the panel mounts, so the terminal opens on the same "waiting" screen a
+  // new task does, and shows itself once it joins the agent list.
+  async function openNewTerminal() {
+    if (openingTerminal()) return;
+    if (!getPairedToken()) return pairForTask();
+    setOpeningTerminal(true);
+    setTerminalError('');
+    try {
+      const terminal = await createTerminal();
+      setCreatedIsTerminal(true);
+      setCreatedTaskId(terminal.taskId);
+      setCreatedName(terminal.name);
+      openTask(terminal.taskId);
+    } catch (err) {
+      // 401/403: a stale paired token (the desktop restarted); pair again.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearPairedToken();
+        pairForTask();
+        return;
+      }
+      setTerminalError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOpeningTerminal(false);
+    }
   }
 
   // A rejected saved pairing can fall back to viewing after the initial connection.
@@ -174,6 +205,7 @@ export function App() {
         <Match when={route() === 'new'}>
           <NewTaskScreen
             onCreated={(id, name) => {
+              setCreatedIsTerminal(false);
               setCreatedTaskId(id);
               setCreatedName(name);
               openTask(id);
@@ -196,10 +228,16 @@ export function App() {
                 </header>
                 <ConnectionBanner />
                 <div class="mobile-empty" role="status">
-                  <h2>{waitingForCreated() ? 'Waiting for the agent' : 'Task is not running'}</h2>
+                  <h2>
+                    {waitingForCreated()
+                      ? `Waiting for the ${createdIsTerminal() ? 'terminal' : 'agent'}`
+                      : 'Task is not running'}
+                  </h2>
                   <p>
                     {waitingForCreated()
-                      ? 'Your task was created. It will open here when its agent starts. If it does not appear, check its status on your computer.'
+                      ? createdIsTerminal()
+                        ? 'The terminal was opened on your computer. It will appear here when its shell starts.'
+                        : 'Your task was created. It will open here when its agent starts. If it does not appear, check its status on your computer.'
                       : 'It may have finished or been closed on your computer.'}
                   </p>
                   <button class="mobile-button" onClick={() => navigate('')}>
@@ -241,6 +279,9 @@ export function App() {
             onSelect={openTask}
             onFinish={openTask}
             onNewTask={startNewTask}
+            onNewTerminal={() => void openNewTerminal()}
+            openingTerminal={openingTerminal()}
+            terminalError={terminalError()}
             onPair={pairForTask}
           />
         </Match>

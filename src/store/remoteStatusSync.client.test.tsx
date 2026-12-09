@@ -363,3 +363,22 @@ it('describes each project’s Project chat for the phone, apart from the board'
   // Not on the board, so it has no lane.
   expect(contexts['kanban-agent-project'].lane).toBeUndefined();
 });
+
+it('publishes open standalone terminals so phones can list them', () => {
+  setStore(
+    'terminals',
+    reconcile({
+      'term-1': { id: 'term-1', name: 'Terminal 1', agentId: 'shell-1' },
+      'term-2': { id: 'term-2', name: 'Terminal 2', agentId: 'shell-2', closingStatus: 'closing' },
+    }),
+  );
+  try {
+    stop = startRemoteStatusSync();
+    expect(fireAndForget).toHaveBeenLastCalledWith(
+      IPC.Remote_UpdateTaskStatus,
+      expect.objectContaining({ terminals: { 'term-1': 'Terminal 1' } }),
+    );
+  } finally {
+    setStore('terminals', reconcile({}));
+  }
+});

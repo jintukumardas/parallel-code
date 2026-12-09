@@ -36,6 +36,7 @@ import {
   type RemoteTaskContext,
   type RemoteCloseResult,
   type RemoteCloudHandoff,
+  type RemoteCreatedTerminal,
   type RemoteMergeReadiness,
   type RemoteProjectChatSendResult,
   type RemoteTaskDiff,
@@ -384,24 +385,40 @@ export function buildAgentList(
   getTaskAttention: (taskId: string) => RemoteAttentionState,
   getTaskContext?: (taskId: string) => RemoteTaskContext | undefined,
   getCollapsedTaskIds?: () => string[],
+  getTerminalName?: (terminalId: string) => string | undefined,
 ): RemoteAgent[] {
   const byTask = new Map<string, RemoteAgent>();
   for (const agentId of getActiveAgentIds()) {
     const meta = getAgentMeta(agentId);
     if (!meta) continue;
-    // Skip shell/sub-terminals — mobile should only show the main agent
-    if (meta.isShell) continue;
+    // Shells are skipped — mobile shows each task's main agent — except
+    // standalone desktop terminals, which are shells with no task around them.
+    const terminalName = meta.isShell ? getTerminalName?.(meta.taskId) : undefined;
+    if (meta.isShell && terminalName === undefined) continue;
     const info = getAgentStatus(agentId);
-    const agent: RemoteAgent = {
-      agentId,
-      taskId: meta.taskId,
-      taskName: getTaskName(meta.taskId),
-      status: info.status,
-      exitCode: info.exitCode,
-      lastLine: info.lastLine,
-      attention: getTaskAttention(meta.taskId),
-      ...getTaskContext?.(meta.taskId),
-    };
+    const agent: RemoteAgent =
+      terminalName !== undefined
+        ? {
+            agentId,
+            taskId: meta.taskId,
+            taskName: terminalName,
+            status: info.status,
+            exitCode: info.exitCode,
+            lastLine: info.lastLine,
+            // The desktop tracks no attention state for a plain shell.
+            attention: 'idle',
+            kind: 'terminal',
+          }
+        : {
+            agentId,
+            taskId: meta.taskId,
+            taskName: getTaskName(meta.taskId),
+            status: info.status,
+            exitCode: info.exitCode,
+            lastLine: info.lastLine,
+            attention: getTaskAttention(meta.taskId),
+            ...getTaskContext?.(meta.taskId),
+          };
     // Prefer running agents over exited ones for the same task
     const existing = byTask.get(meta.taskId);
     if (!existing || (agent.status === 'running' && existing.status !== 'running')) {
@@ -1264,6 +1281,10 @@ export function startRemoteServer(opts: {
   getAgentChoices?: () => Promise<RemoteAgentChoice[]>;
   /** Create a top-level task on behalf of a paired phone (renderer-backed). */
   createTaskFromMobile?: (req: MobileTaskRequest) => Promise<{ taskId: string }>;
+  /** Open a standalone desktop terminal on behalf of a paired phone (renderer-backed). */
+  createTerminalFromMobile?: () => Promise<RemoteCreatedTerminal>;
+  /** Name of an open standalone terminal, or undefined when `terminalId` is not one. */
+  getTerminalName?: (terminalId: string) => string | undefined;
   readMindMap?: (taskId: string) => Promise<MindMapDocument>;
   readReasoning?: (taskId: string) => Promise<ReasoningDocument>;
   updateReasoning?: (taskId: string, update: ReasoningUpdate) => Promise<ReasoningDocument>;
@@ -1377,6 +1398,7 @@ export function startRemoteServer(opts: {
         getTaskAttention,
         opts.getTaskContext,
         opts.getCollapsedTaskIds,
+        opts.getTerminalName,
       ),
       opts.chats?.list() ?? [],
       describeTask,
@@ -1850,15 +1872,26 @@ export function startRemoteServer(opts: {
         return;
       }
 
-      // --- Paired-mobile task creation ---
-      // GET projects and agents for the pickers + POST a new top-level task. All
-      // require the elevated "paired" token; the read-only mobile token is rejected here.
+      // --- Paired-mobile task and terminal creation ---
+      // GET projects and agents for the pickers, POST a new top-level task, or
+      // POST a standalone terminal. All require the elevated "paired" token; the
+      // read-only mobile token is rejected here.
       if (
         url.pathname === '/api/mobile/projects' ||
         url.pathname === '/api/mobile/agents' ||
-        url.pathname === '/api/mobile/tasks'
+        url.pathname === '/api/mobile/tasks' ||
+        url.pathname === '/api/mobile/terminals'
       ) {
         if (tokenClass !== 'paired') return jsonEnd(403, { error: 'forbidden' });
+
+        if (url.pathname === '/api/mobile/terminals' && req.method === 'POST') {
+          const createTerminal = opts.createTerminalFromMobile;
+          if (!createTerminal) return jsonEnd(503, { error: 'terminal creation unavailable' });
+          createTerminal()
+            .then((r) => jsonEnd(201, r))
+            .catch((err) => jsonEnd(500, { error: String(err) }));
+          return;
+        }
 
         if (url.pathname === '/api/mobile/agents' && req.method === 'GET') {
           if (!opts.getAgentChoices) return jsonEnd(503, { error: 'task creation unavailable' });

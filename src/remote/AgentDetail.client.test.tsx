@@ -57,8 +57,14 @@ vi.mock('@xterm/xterm', () => ({
           const text = terminalMocks.lines[i];
           return text === undefined
             ? undefined
-            : { isWrapped: false, translateToString: () => text };
+            : {
+                isWrapped: false,
+                translateToString: () => text,
+                // The Output view reads cells; it is covered by outputLines tests.
+                getCell: () => undefined,
+              };
         },
+        getNullCell: () => ({}),
       },
       onBufferChange: (listener: () => void) => {
         terminalMocks.bufferChange = listener;
@@ -86,6 +92,9 @@ vi.mock('@xterm/xterm', () => ({
     }
     onWriteParsed() {
       return { dispose() {} };
+    }
+    registerMarker() {
+      return undefined;
     }
     dispose() {}
     reset() {}
@@ -450,6 +459,50 @@ describe('phone next task navigation', () => {
   });
 });
 
+describe('phone Output view', () => {
+  it('opens on Output, with its own text size, and remembers the tab chosen', () => {
+    mount();
+    expect(tab('Output').getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('.mobile-terminal-scroll')?.classList).toContain(
+      'mobile-terminal-hidden',
+    );
+    // The reply box types into the agent from Output too.
+    expect(composer()).toBeTruthy();
+    host.querySelector<HTMLButtonElement>('[aria-label="Larger output text"]')?.click();
+    expect(host.querySelector<HTMLElement>('.mobile-output-view')?.style.fontSize).toBe('15px');
+    expect(localStorage.getItem('parallel-mobile:output-font')).toBe('15');
+
+    tab('Terminal').click();
+    expect(localStorage.getItem('parallel-mobile:output-view')).toBe('terminal');
+    dispose?.();
+    mount();
+    expect(tab('Terminal').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows a standalone terminal without the task-only tabs and Finish', () => {
+    vi.mocked(agents).mockReturnValue([
+      {
+        agentId: 'a1',
+        taskId: 'term-1',
+        taskName: 'Terminal 1',
+        status: 'running',
+        attention: 'idle',
+        exitCode: null,
+        lastLine: '',
+        kind: 'terminal',
+      },
+    ]);
+    mount();
+    expect([...host.querySelectorAll('nav button')].map((button) => button.textContent)).toEqual([
+      'Output',
+      'Terminal',
+    ]);
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Finish')).toBe(
+      false,
+    );
+  });
+});
+
 describe('phone terminal viewport', () => {
   function viewport(height = 1200) {
     const scroller = host.querySelector<HTMLDivElement>('.mobile-terminal-scroll');
@@ -496,6 +549,7 @@ describe('phone terminal viewport', () => {
   }
 
   it('fits the desktop columns to the phone and repaints on open and return from Notes', async () => {
+    localStorage.setItem('parallel-mobile:output-view', 'terminal');
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360);
     mount();
     const { content } = viewport();
@@ -564,6 +618,7 @@ describe('phone terminal viewport', () => {
   });
 
   it('shows terminal output as selectable text until Select is turned off', () => {
+    localStorage.setItem('parallel-mobile:output-view', 'terminal');
     terminalMocks.lines = ['$ npm test', 'All 12 tests passed'];
     mount();
     const select = host.querySelector<HTMLButtonElement>('[aria-label="Select terminal text"]');
@@ -582,13 +637,14 @@ describe('phone terminal viewport', () => {
     expect(host.querySelector('.mobile-terminal-hidden')).toBeNull();
   });
 
-  it('opens Terminal with immediately usable keys even with the old Read preference', async () => {
-    localStorage.setItem('parallel-mobile:output-view', 'output');
+  it('opens Terminal with immediately usable keys when it was the last tab chosen', async () => {
+    localStorage.setItem('parallel-mobile:output-view', 'terminal');
     vi.mocked(sendInput).mockResolvedValue(undefined);
     mount();
     expect(host.querySelector('.mobile-terminal-hidden')).toBeNull();
     expect(host.querySelector('[aria-expanded]')).toBeNull();
     expect([...host.querySelectorAll('nav button')].map((button) => button.textContent)).toEqual([
+      'Output',
       'Terminal',
       'Notes',
       'Diff',

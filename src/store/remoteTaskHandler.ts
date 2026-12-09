@@ -17,6 +17,7 @@ import { getTaskMindMap, updateTaskMindMapFromAgent } from './canvas';
 import { openCanvasViewFromAgent } from './canvas-agent';
 import { getTaskReasoning, updateTaskReasoningFromAgent } from './reasoning';
 import { store } from './core';
+import { createTerminal } from './terminals';
 import { delegationRequest } from './delegation';
 import { importWorktreeForAgent } from './agent-import-worktree';
 import { newTaskGitDefaults } from './task-git-defaults';
@@ -121,6 +122,18 @@ interface StartCloudHandoffRequest extends RendererRequest {
 function reply(reqId: string, ok: boolean, data?: unknown, error?: string): void {
   // Fire-and-forget: main resolves/rejects the pending HTTP response by reqId.
   invoke(IPC.Remote_RendererReply, { reqId, ok, data, error }).catch(() => {});
+}
+
+function handleCreateTerminal(req: RendererRequest): void {
+  // The desktop "New terminal" path, without moving the desktop's focus, as for
+  // a phone's task. Its shell starts once the panel mounts, and the phone waits
+  // for it to appear in the agent list.
+  const terminal = createTerminal({ activate: false });
+  if (!terminal) {
+    reply(req.reqId, false, undefined, 'A terminal was just opened; try again');
+    return;
+  }
+  reply(req.reqId, true, { taskId: terminal.id, name: terminal.name });
 }
 
 function handleGetProjects(req: RendererRequest): void {
@@ -619,6 +632,12 @@ export function startRemoteTaskHandlers(): () => void {
       if (data && typeof data === 'object') void handleCreateTask(data as CreateTaskRequest);
     },
   );
+  const offCreateTerminal = window.electron.ipcRenderer.on(
+    IPC.Remote_CreateTerminalRequest,
+    (data: unknown) => {
+      if (data && typeof data === 'object') handleCreateTerminal(data as RendererRequest);
+    },
+  );
   const offCreateIndependent = window.electron.ipcRenderer.on(
     IPC.MCP_CreateIndependentTaskRequest,
     (data: unknown) => {
@@ -967,6 +986,7 @@ export function startRemoteTaskHandlers(): () => void {
     offPublishGitHubList();
     offProjects();
     offCreate();
+    offCreateTerminal();
     offCreateIndependent();
     offImportWorktree();
     offAgents();

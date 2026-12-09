@@ -41,6 +41,7 @@ vi.mock('../mcp/atomic.js', async (importOriginal) => {
 });
 
 const { startRemoteServer, toFriendlyListenError } = await import('./server.js');
+const pty = await import('../ipc/pty.js');
 
 type Resp = { status: number; json: () => Promise<unknown> };
 
@@ -55,6 +56,7 @@ const agentChoices = [
   { id: 'claude', name: 'Claude', isDefault: true, models: [{ id: 'opus', label: 'opus' }] },
 ];
 const getAgentChoices = vi.fn(async () => agentChoices);
+const createTerminalFromMobile = vi.fn(async () => ({ taskId: 'term-1', name: 'Terminal 1' }));
 
 function req(method: string, path: string, token: string, body?: unknown): Promise<Resp> {
   return new Promise((resolve, reject) => {
@@ -99,6 +101,8 @@ async function startServer(enableRemembered = true) {
     getProjects,
     getAgentChoices,
     createTaskFromMobile,
+    createTerminalFromMobile,
+    getTerminalName: (id) => (id === 'term-1' ? 'Terminal 1' : undefined),
   });
   if (enableRemembered) srv.enableRememberedDevices(join(credentialsDir, 'phones.json'));
   port = srv.port;
@@ -110,6 +114,7 @@ async function startServer(enableRemembered = true) {
 
 beforeEach(async () => {
   createTaskFromMobile.mockClear();
+  createTerminalFromMobile.mockClear();
   getProjects.mockClear();
   credentialsDir = mkdtempSync(join(tmpdir(), 'phone-pairing-'));
   await startServer();
@@ -290,6 +295,42 @@ describe('pairing', () => {
 });
 
 describe('paired-mobile routes', () => {
+  it('only a paired token can open a terminal', async () => {
+    expect((await req('POST', '/api/mobile/terminals', mobileToken)).status).toBe(403);
+    expect(createTerminalFromMobile).not.toHaveBeenCalled();
+
+    const paired = await pair();
+    const res = await req('POST', '/api/mobile/terminals', paired);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ taskId: 'term-1', name: 'Terminal 1' });
+    expect(createTerminalFromMobile).toHaveBeenCalledOnce();
+  });
+
+  it('lists standalone terminals but not task sub-shells', async () => {
+    const metas: Record<string, { taskId: string; agentId: string; isShell: boolean }> = {
+      'agent-main': { taskId: 'task-1', agentId: 'agent-main', isShell: false },
+      'agent-sub': { taskId: 'task-1', agentId: 'agent-sub', isShell: true },
+      'agent-t1': { taskId: 'term-1', agentId: 'agent-t1', isShell: true },
+    };
+    vi.mocked(pty.getActiveAgentIds).mockReturnValue(Object.keys(metas));
+    vi.mocked(pty.getAgentMeta).mockImplementation(
+      (id: string) => (metas[id] ?? null) as ReturnType<typeof pty.getAgentMeta>,
+    );
+    try {
+      const res = await req('GET', '/api/agents', mobileToken);
+      const list = (await res.json()) as { agentId: string; taskName: string; kind?: string }[];
+      expect(list.map((a) => a.agentId).sort()).toEqual(['agent-main', 'agent-t1']);
+      expect(list.find((a) => a.agentId === 'agent-t1')).toMatchObject({
+        taskName: 'Terminal 1',
+        kind: 'terminal',
+      });
+      expect(list.find((a) => a.agentId === 'agent-main')?.kind).toBeUndefined();
+    } finally {
+      vi.mocked(pty.getActiveAgentIds).mockReturnValue([]);
+      vi.mocked(pty.getAgentMeta).mockReturnValue(null);
+    }
+  });
+
   it('mobile token cannot list projects or create tasks (403)', async () => {
     expect((await req('GET', '/api/mobile/projects', mobileToken)).status).toBe(403);
     expect((await req('GET', '/api/mobile/agents', mobileToken)).status).toBe(403);

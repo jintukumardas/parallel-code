@@ -194,10 +194,16 @@ export function startRemoteStatusSync(): () => void {
         };
       }
 
-      const serialized = JSON.stringify({ statuses, contexts });
+      // Standalone terminals ride along so phones can list and open them.
+      const terminals: Record<string, string> = {};
+      for (const terminal of Object.values(store.terminals)) {
+        if (!terminal.closingStatus) terminals[terminal.id] = terminal.name;
+      }
+
+      const serialized = JSON.stringify({ statuses, contexts, terminals });
       if (serialized === lastSerialized) return;
       lastSerialized = serialized;
-      fireAndForget(IPC.Remote_UpdateTaskStatus, { statuses, contexts });
+      fireAndForget(IPC.Remote_UpdateTaskStatus, { statuses, contexts, terminals });
     };
     createEffect(sync);
     // Output tails are non-reactive; keep previews current even during a long turn.

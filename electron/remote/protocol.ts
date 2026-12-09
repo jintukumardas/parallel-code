@@ -30,8 +30,12 @@ export interface RemoteAgent {
   agentName?: string;
   /** Richer, renderer-derived task status. Defaults to 'idle' when unknown. */
   attention: RemoteAttentionState;
-  /** Set for the app's built-in chat, which has no terminal to stream. */
-  kind?: 'chat';
+  /**
+   * `chat` for the app's built-in chat, which has no terminal to stream;
+   * `terminal` for a standalone desktop terminal: a plain shell with no task
+   * around it, so no notes, diff or Finish. Absent for a task's agent.
+   */
+  kind?: 'chat' | 'terminal';
   /** True when the task is collapsed / minimized on the desktop. */
   collapsed?: boolean;
   /** True when the task's agent has no process and waits to be resumed on the desktop. */
@@ -49,6 +53,12 @@ export interface RemoteAgent {
   projectChat?: string;
   /** Messages waiting in Project chat's outbox until it can take them. */
   waiting?: number;
+}
+
+/** A standalone terminal the desktop opened for a phone. `taskId` is how the phone lists it. */
+export interface RemoteCreatedTerminal {
+  taskId: string;
+  name: string;
 }
 
 /** The longest message a phone sends to Project chat, as its message box allows. */

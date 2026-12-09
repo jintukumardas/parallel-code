@@ -15,6 +15,12 @@ interface AgentListProps {
   /** Opens the task with Finish showing, for a card's Merge or Close. */
   onFinish: (taskId: string, step: FinishStep) => void;
   onNewTask: () => void;
+  /** Opens a standalone terminal on the desktop, then shows it. */
+  onNewTerminal?: () => void;
+  /** True while a terminal the phone asked for is being opened. */
+  openingTerminal?: boolean;
+  /** Why the last New terminal failed, if it did. */
+  terminalError?: string;
   onPair: () => void;
 }
 
@@ -50,7 +56,9 @@ export function AgentList(props: AgentListProps) {
   let searchInput: HTMLInputElement | undefined;
   // Each project's Project chat is pinned above the tasks, outside the lanes and filters.
   const projectChats = createMemo(() => agents().filter((a) => a.projectChat));
-  const tasks = createMemo(() => agents().filter((a) => !a.projectChat));
+  // Standalone terminals are not on the board, so they are listed apart from its lanes.
+  const terminals = createMemo(() => agents().filter((a) => a.kind === 'terminal'));
+  const tasks = createMemo(() => agents().filter((a) => !a.projectChat && a.kind !== 'terminal'));
   const [search, setSearch] = createSignal(readLocal('task-search'));
   const savedFilter = readLocal('task-filter');
   const [filter, setFilter] = createSignal(
@@ -133,6 +141,25 @@ export function AgentList(props: AgentListProps) {
                     asking={needsAttention(chat)}
                     onOpen={() => props.onSelect(chat.taskId)}
                     onFinish={() => props.onSelect(chat.taskId)}
+                  />
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
+        <Show when={terminals().length > 0}>
+          <section class="mobile-group mobile-terminals" aria-label="Terminals">
+            <h2>
+              Terminals <span>{terminals().length}</span>
+            </h2>
+            <ul class="agent-cards">
+              <For each={terminals()}>
+                {(terminal: RemoteAgent) => (
+                  <TaskCard
+                    agent={terminal}
+                    asking={false}
+                    onOpen={() => props.onSelect(terminal.taskId)}
+                    onFinish={() => props.onSelect(terminal.taskId)}
                   />
                 )}
               </For>
@@ -281,13 +308,27 @@ export function AgentList(props: AgentListProps) {
         </For>
       </main>
       <footer class="mobile-footer">
-        <button
-          class="mobile-button primary wide"
-          onClick={() => props.onNewTask()}
-          disabled={status() !== 'connected'}
-        >
-          + New task
-        </button>
+        <Show when={props.terminalError}>
+          <p class="mobile-error" role="alert">
+            {props.terminalError}
+          </p>
+        </Show>
+        <div class="mobile-footer-actions">
+          <button
+            class="mobile-button primary wide"
+            onClick={() => props.onNewTask()}
+            disabled={status() !== 'connected'}
+          >
+            + New task
+          </button>
+          <button
+            class="mobile-button"
+            onClick={() => props.onNewTerminal?.()}
+            disabled={status() !== 'connected' || props.openingTerminal}
+          >
+            {props.openingTerminal ? 'Opening…' : 'New terminal'}
+          </button>
+        </div>
       </footer>
     </div>
   );

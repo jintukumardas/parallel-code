@@ -4,6 +4,7 @@
 
 import type {
   RemoteCloudHandoff,
+  RemoteCreatedTerminal,
   RemoteProjectChatSendResult,
 } from '../../electron/remote/protocol';
 import { getToken, getPairedToken } from './auth';
@@ -89,6 +90,17 @@ export async function createTask(input: {
     token,
   });
   return r.taskId;
+}
+
+/**
+ * Open a standalone terminal on the desktop. Requires a paired token. The
+ * terminal joins the agent list under the returned `taskId` once its shell has
+ * started.
+ */
+export function createTerminal(): Promise<RemoteCreatedTerminal> {
+  const token = getPairedToken();
+  if (!token) throw new ApiError('Not paired', 401);
+  return request<RemoteCreatedTerminal>('/api/mobile/terminals', { method: 'POST', token });
 }
 
 /**

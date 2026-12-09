@@ -37,7 +37,7 @@ const BY_ATTENTION: Partial<Record<RemoteAttentionState, StatusDisplay>> = {
 
 type StatusInput = Pick<
   RemoteAgent,
-  'status' | 'attention' | 'collapsed' | 'suspended' | 'ci' | 'projectChat'
+  'status' | 'attention' | 'collapsed' | 'suspended' | 'ci' | 'projectChat' | 'kind'
 >;
 
 /** Failed PR checks need the user once the agent has stopped; a busier state still wins. */
@@ -62,6 +62,13 @@ const READY_BY_CI: Record<NonNullable<RemoteAgent['ci']>, string> = {
 };
 
 export function agentStatusDisplay(agent: StatusInput): StatusDisplay {
+  // A standalone terminal is a plain shell: the desktop tracks no attention
+  // state for it, so "Idle" would be misleading.
+  if (agent.kind === 'terminal') {
+    return agent.status === 'exited'
+      ? { label: 'Exited', color: GREY, glow: false }
+      : { label: 'Terminal', color: GREY, glow: false };
+  }
   if (agent.collapsed) return { label: 'Minimized', color: GREY, glow: false };
   if (isCiFailed(agent)) return { label: 'CI failed', color: RED, glow: true };
   // Before the attention states: none of them says that nothing runs until the

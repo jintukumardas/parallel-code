@@ -909,3 +909,18 @@ it('hands a paired phone’s message to Project chat, for a code project only', 
   }
   expect(store.projects[0]?.projectChatOutbox).toHaveLength(1);
 });
+
+it('opens a terminal for a phone without moving the desktop focus', async () => {
+  setStore('taskOrder', ['task']);
+  setStore('activeTaskId', 'task');
+  try {
+    const reply = await request(IPC.Remote_CreateTerminalRequest, {});
+    expect(reply?.ok).toBe(true);
+    const { taskId, name } = reply?.data as { taskId: string; name: string };
+    expect(store.terminals[taskId]?.name).toBe(name);
+    expect(store.taskOrder).toContain(taskId);
+    expect(store.activeTaskId).toBe('task');
+  } finally {
+    setStore('terminals', reconcile({}));
+  }
+});

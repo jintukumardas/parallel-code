@@ -100,3 +100,14 @@ describe('needsYou', () => {
     expect(needsYou({ attention: 'ready', ci: 'pending' })).toBe(false);
   });
 });
+
+describe('standalone terminals', () => {
+  it('labels them as terminals, not idle agents', () => {
+    expect(
+      agentStatusDisplay({ status: 'running', attention: 'idle', kind: 'terminal' }).label,
+    ).toBe('Terminal');
+    expect(
+      agentStatusDisplay({ status: 'exited', attention: 'idle', kind: 'terminal' }).label,
+    ).toBe('Exited');
+  });
+});

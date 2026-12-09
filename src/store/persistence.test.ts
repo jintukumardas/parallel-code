@@ -3894,3 +3894,91 @@ describe('card persistence', () => {
     expect(store.cardDefinitions[1].source.kind).toBe('agent');
   });
 });
+
+describe('Claude profile persistence', () => {
+  const claudeDef = () =>
+    agentDef({
+      id: 'claude-code',
+      name: 'Claude Code',
+      command: 'claude',
+      resume_args: ['--resume'],
+    });
+
+  function stateWith(extra: Record<string, unknown>, task: Record<string, unknown> = {}): string {
+    return JSON.stringify({
+      projects: [{ id: 'project-1', name: 'Repo', path: '/repo', color: 'hsl(0, 70%, 75%)' }],
+      lastProjectId: 'project-1',
+      lastAgentId: null,
+      taskOrder: ['task-1'],
+      collapsedTaskOrder: [],
+      tasks: { 'task-1': { ...persistedTask(claudeDef()), ...task } },
+      activeTaskId: 'task-1',
+      sidebarVisible: true,
+      ...extra,
+    });
+  }
+
+  async function savedState(): Promise<
+    { tasks: Record<string, PersistedTask> } & Record<string, unknown>
+  > {
+    mockInvoke.mockResolvedValueOnce(undefined);
+    await saveState();
+    const saved = mockInvoke.mock.calls.findLast(([channel]) => channel === IPC.SaveAppState);
+    return JSON.parse(saved?.[1].json);
+  }
+
+  // A restored task must resume under the profile it was created with; falling
+  // back to the default would quietly switch the login.
+  it('round-trips a task profile', async () => {
+    mockInvoke.mockResolvedValueOnce(stateWith({}, { agentProfileDir: '/home/me/.claude-work' }));
+    await loadState();
+    expect(store.tasks['task-1'].agentProfileDir).toBe('/home/me/.claude-work');
+
+    const saved = await savedState();
+    expect(saved.tasks['task-1'].agentProfileDir).toBe('/home/me/.claude-work');
+  });
+
+  it('treats an empty profile as the default', async () => {
+    mockInvoke.mockResolvedValueOnce(stateWith({}, { agentProfileDir: '' }));
+    await loadState();
+    expect(store.tasks['task-1'].agentProfileDir).toBeUndefined();
+  });
+
+  it('round-trips the last-used profile the New Task panel reopens on', async () => {
+    mockInvoke.mockResolvedValueOnce(
+      stateWith({ lastAgentProfileDir: '/home/me/.claude-personal' }),
+    );
+    await loadState();
+    expect(store.lastAgentProfileDir).toBe('/home/me/.claude-personal');
+
+    const saved = await savedState();
+    expect(saved.lastAgentProfileDir).toBe('/home/me/.claude-personal');
+  });
+
+  it('starts from no remembered profile when the state file predates it', async () => {
+    mockInvoke.mockResolvedValueOnce(stateWith({}));
+    await loadState();
+    expect(store.lastAgentProfileDir).toBeNull();
+  });
+
+  // Tasks once kept model and effort beside the def; they now live in its args.
+  it("folds a task's legacy model and effort into its agent args", async () => {
+    mockInvoke.mockResolvedValueOnce(stateWith({}, { agentModel: 'opus', agentEffort: 'high' }));
+    await loadState();
+    const def = store.agents[store.tasks['task-1'].agentIds[0]]?.def;
+    expect(def?.args).toEqual(['--model', 'opus', '--effort', 'high']);
+    expect(def?.resume_args).toEqual(['--resume', '--model', 'opus', '--effort', 'high']);
+
+    const saved = await savedState();
+    expect(saved.tasks['task-1']).not.toHaveProperty('agentModel');
+    expect(saved.tasks['task-1']).not.toHaveProperty('agentEffort');
+  });
+
+  it('ignores a legacy model or effort it does not recognise', async () => {
+    mockInvoke.mockResolvedValueOnce(
+      stateWith({}, { agentModel: 'gpt-5', agentEffort: 'extreme' }),
+    );
+    await loadState();
+    expect(store.agents[store.tasks['task-1'].agentIds[0]]?.def.args).toEqual([]);
+  });
+});

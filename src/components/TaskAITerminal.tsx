@@ -73,6 +73,7 @@ import type { AgentDef } from '../ipc/types';
 import type { PromptInputHandle } from './PromptInput';
 import { launchAgentDef } from '../store/project-chat-models';
 import { buildTaskAgentArgs, isResumeArgsFailure } from '../lib/agent-args';
+import { launchOptionsBadge, taskProfileEnv } from '../lib/agent-profile';
 
 interface TaskAITerminalProps {
   task: Task;
@@ -791,6 +792,9 @@ function AgentTerminalPane(props: {
   createEffect(() => {
     if (!isAgentChat(props.task, props.agentId)) setTerminalOpened(true);
   });
+  // Which profile/model this pane is actually running, so a task started under
+  // the work login is not indistinguishable from one on the default.
+  const launchOptions = () => launchOptionsBadge(props.task, agent()?.def ?? null);
 
   return (
     <div
@@ -823,7 +827,7 @@ function AgentTerminalPane(props: {
         props.onSelect();
       }}
     >
-      <Show when={props.task.dockerMode}>
+      <Show when={props.task.dockerMode || launchOptions()}>
         <div
           style={{
             position: 'absolute',
@@ -841,7 +845,22 @@ function AgentTerminalPane(props: {
             border: `1px solid ${theme.border}`,
           }}
         >
-          <span title={props.task.dockerImage}>{dockerOverlayLabel()}</span>
+          <Show when={props.task.dockerMode}>
+            <span title={props.task.dockerImage}>{dockerOverlayLabel()}</span>
+          </Show>
+          <Show when={props.task.dockerMode && launchOptions()}>
+            <span
+              aria-hidden="true"
+              style={{ width: '1px', 'align-self': 'stretch', background: theme.border }}
+            />
+          </Show>
+          <Show when={launchOptions()}>
+            {(options) => (
+              <span title={options().title} style={{ 'white-space': 'nowrap' }}>
+                {options().label}
+              </span>
+            )}
+          </Show>
         </div>
       </Show>
       <resumeWithFlags.Dialog />
@@ -960,6 +979,7 @@ function AgentTerminalPane(props: {
                     cwd={props.task.worktreePath}
                     envFile={store.agentEnvFiles[a().def.id]}
                     agentEnv={a().def.env}
+                    env={taskProfileEnv(props.task, a().def)}
                     dockerMode={runsInDocker(props.task)}
                     dockerImage={dockerImageOf(props.task)}
                     dockerMountWorktreeParent={dockerMountsWorktreeParent(props.task)}

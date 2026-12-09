@@ -23,6 +23,7 @@ const ALLOWED_CHANNELS = new Set([
   'list_running_agent_ids',
   'kill_all_agents',
   'list_agents',
+  'list_claude_profiles',
   'create_task',
   'delete_task',
   'get_changed_files',

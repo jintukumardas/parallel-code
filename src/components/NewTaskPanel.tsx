@@ -47,11 +47,13 @@ import { invoke } from '../lib/ipc';
 import { dataTransferToShellArgs } from '../lib/terminalDrop';
 import { IPC } from '../../electron/ipc/channels';
 import { resolveSkipPermissionsArgs } from '../../electron/shared/skip-permissions';
+import { supportsClaudeLaunchOptions } from '../lib/agent-profile';
 import {
   store,
   createTask,
   toggleNewTaskPanel,
   loadAgents,
+  loadClaudeProfiles,
   getProject,
   getProjectPath,
   getProjectBranchPrefix,
@@ -90,6 +92,7 @@ import { theme, sectionLabelStyle, bannerStyle } from '../lib/theme';
 import { isMac } from '../lib/platform';
 import { AgentSelector } from './AgentSelector';
 import { NewTaskModelPicker } from './NewTaskModelPicker';
+import { ClaudeLaunchOptions } from './ClaudeLaunchOptions';
 import { modelProvider } from '../lib/agent-args';
 import { reviewerWithModel } from '../lib/agent-handoff';
 import { FeatureHint } from './FeatureHint';
@@ -179,6 +182,8 @@ export function NewTaskPanel(props: NewTaskPanelProps) {
     if (agent?.id !== selectedAgent()?.id) setTaskModel({ model: '', effort: '' });
     setSelectedAgentSignal(agent);
   };
+  // Claude config dir (`CLAUDE_CONFIG_DIR`) to launch under; '' is the default profile.
+  const [agentProfileDir, setAgentProfileDir] = createSignal('');
   const [selectedProjectId, setSelectedProjectId] = createSignal<string | null>(null);
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
@@ -500,6 +505,16 @@ export function NewTaskPanel(props: NewTaskPanelProps) {
                 (teleport ? store.availableAgents.find(isInstalledClaude) : undefined) ??
                 pickDefaultAgent(store.availableAgents, store.lastAgentId),
             );
+
+            // Re-scan every open so a profile created since launch is offered.
+            await loadClaudeProfiles();
+            if (cancelled) return;
+            // A profile the user has since deleted must not silently send the
+            // task to a config dir that no longer exists.
+            const lastProfile = store.claudeProfiles.find(
+              (p) => !p.isDefault && p.configDir === store.lastAgentProfileDir,
+            );
+            setAgentProfileDir(lastProfile?.configDir ?? '');
           })().catch((err) => {
             if (!cancelled) setError(errMessage(err));
           });
@@ -960,6 +975,10 @@ export function NewTaskPanel(props: NewTaskPanelProps) {
     return pid ? hasDirectTask(pid) : false;
   };
 
+  // Matched on the agent's command, so a custom agent wrapping the Claude CLI
+  // under another profile gets the same controls.
+  const showClaudeOptions = () => supportsClaudeLaunchOptions(selectedAgent());
+
   const agentSupportsSkipPermissions = () => {
     const agent = selectedAgent();
     // Resolve by command as well as by the def's own args: an agent restored
@@ -1095,6 +1114,10 @@ export function NewTaskPanel(props: NewTaskPanelProps) {
         pullRequestNumber: githubPr()?.number,
         teleport,
         skipPermissions: agentSupportsSkipPermissions() && skipPermissions(),
+        // Docker tasks authenticate through the container's own mounted
+        // credentials, so a host profile dir would point at nothing.
+        agentProfileDir:
+          showClaudeOptions() && !dockerMode() ? agentProfileDir() || undefined : undefined,
         dockerMode: dockerMode() || undefined,
         dockerSource: dockerMode()
           ? projDocker
@@ -1517,6 +1540,14 @@ export function NewTaskPanel(props: NewTaskPanelProps) {
               </Show>
             }
           />
+          <Show when={showClaudeOptions()}>
+            <ClaudeLaunchOptions
+              profiles={store.claudeProfiles}
+              profileDir={agentProfileDir()}
+              dockerMode={dockerMode()}
+              onProfileChange={setAgentProfileDir}
+            />
+          </Show>
           <Show when={selectedAgent()?.available === false ? selectedAgent() : undefined}>
             {(agent) => (
               <InlineBanner color={theme.warning}>

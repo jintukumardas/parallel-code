@@ -22,6 +22,7 @@ import type { CanvasView } from '../../electron/shared/canvas-view';
 import type { CanvasTaskLink, CanvasTaskSource } from '../lib/canvas-task-links';
 import type {
   AgentDef,
+  ClaudeProfile,
   CreditUsage,
   UsageProvider,
   UsageWindow,
@@ -378,6 +379,10 @@ export interface Task {
   branchAdoptedFrom?: string;
   externalWorktree?: boolean;
   skipPermissions?: boolean;
+  /** Absolute `CLAUDE_CONFIG_DIR` this task's agent runs under, chosen when the
+   *  task was created. Undefined means the default profile (nothing is set, so
+   *  an inherited value or the agent def's own env still applies). */
+  agentProfileDir?: string;
   dockerMode?: boolean;
   dockerSource?: DockerSource;
   dockerImage?: string;
@@ -577,6 +582,7 @@ export interface PersistedTask {
   baseBranch?: string;
   externalWorktree?: boolean;
   skipPermissions?: boolean;
+  agentProfileDir?: string;
   dockerMode?: boolean;
   dockerSource?: DockerSource;
   dockerImage?: string;
@@ -709,6 +715,7 @@ export interface PersistedState {
   /** Project of the last teleported web session; Claude links do not name their repo. */
   lastTeleportProjectId?: string | null;
   lastAgentId: string | null;
+  lastAgentProfileDir?: string | null;
   taskOrder: string[];
   collapsedTaskOrder?: string[];
   tasks: Record<string, PersistedTask>;
@@ -852,6 +859,12 @@ export interface AppStore {
   lastProjectId: string | null;
   lastTeleportProjectId: string | null;
   lastAgentId: string | null;
+  /** Claude profile the last created Claude task used, so the New Task panel
+   *  reopens on the same login instead of the CLI's own default. */
+  lastAgentProfileDir: string | null;
+  /** Claude config dirs found in the user's home; the New Task profile picker's
+   *  options. Discovered at startup, not persisted. */
+  claudeProfiles: ClaudeProfile[];
   taskOrder: string[];
   collapsedTaskOrder: string[];
   tasks: Record<string, Task>;

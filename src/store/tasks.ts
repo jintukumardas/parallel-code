@@ -65,6 +65,7 @@ import { NOTIFICATION_ERROR_MS, showNotification } from './notification';
 import { errMessage, warn as logWarn } from '../lib/log';
 import { cleanTaskName } from '../lib/clean-task-name';
 import { prefersMotion } from '../lib/reducedMotion';
+import { supportsClaudeLaunchOptions, taskProfileEnv } from '../lib/agent-profile';
 import type {
   AgentDef,
   CreatePrTaskResult,
@@ -357,6 +358,8 @@ export interface CreateTaskOptions {
   /** The project schedule starting this task. */
   scheduleId?: string;
   skipPermissions?: boolean;
+  /** Absolute `CLAUDE_CONFIG_DIR` to launch under; omit for the default profile. */
+  agentProfileDir?: string;
   dockerMode?: boolean;
   dockerSource?: DockerSource;
   dockerImage?: string;
@@ -503,6 +506,7 @@ export async function createTask(opts: CreateTaskOptions): Promise<string> {
     // `--teleport` is a terminal launch flag; the chat view's launch would drop it.
     ...(opts.teleport && { mainAgentView: 'terminal' as const }),
     skipPermissions: skipPermissions ?? undefined,
+    agentProfileDir: opts.agentProfileDir || undefined,
     dockerMode: dockerMode ?? undefined,
     dockerSource: dockerSource ?? undefined,
     dockerImage: dockerImage ?? undefined,
@@ -531,6 +535,12 @@ export async function createTask(opts: CreateTaskOptions): Promise<string> {
   // Same tick as the task appearing, so its setup terminal is there from the
   // first frame and nothing waits on the script.
   if (gitIsolation === 'worktree') startWorktreeSetup(taskId, getProject(projectId));
+
+  // Only for agents that take a profile: creating a Codex task must not wipe
+  // the Claude profile the panel should reopen on.
+  if (supportsClaudeLaunchOptions(agentDef)) {
+    setStore('lastAgentProfileDir', opts.agentProfileDir ?? null);
+  }
 
   saveState(); // fire-and-forget — errors handled internally
   return taskId;
@@ -2025,9 +2035,10 @@ export function retryTaskMcpStartup(taskId: string): Promise<void> {
       agentCommand: agentDef?.command ?? 'claude',
       agentArgs: agentDef?.args ?? [],
       // Sub-tasks are spawned by the coordinator in the main process, which has
-      // no access to the settings store — hand it the env file up front.
+      // no access to the settings store — hand it the env file and the task's
+      // profile up front.
       agentEnvFile: agentDef ? store.agentEnvFiles[agentDef.id] : undefined,
-      agentEnv: agentDef?.env,
+      agentEnv: { ...agentDef?.env, ...taskProfileEnv(task, agentDef ?? { command: 'claude' }) },
       dockerContainerName,
       dockerImage: task.dockerImage,
     })

@@ -26,6 +26,8 @@ export const [store, setStore] = createStore<AppStore>({
   lastProjectId: null,
   lastTeleportProjectId: null,
   lastAgentId: null,
+  lastAgentProfileDir: null,
+  claudeProfiles: [],
   taskOrder: [],
   collapsedTaskOrder: [],
   tasks: {},

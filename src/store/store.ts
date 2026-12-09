@@ -23,6 +23,7 @@ export { dockerImageOf, dockerMountsWorktreeParent, runsInDocker } from './docke
 export { setAutoBabysit } from './pr-auto-babysit';
 export {
   loadAgents,
+  loadClaudeProfiles,
   addAgentToTask,
   closeAgentInTask,
   markAgentExited,

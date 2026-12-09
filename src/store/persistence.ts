@@ -75,6 +75,8 @@ import {
   isTaskNameModelId,
 } from '../../electron/shared/task-name-model';
 import { sanitizeAgentEnv } from '../lib/agent-env';
+import { reviewerWithModel } from '../lib/agent-handoff';
+import { supportsClaudeLaunchOptions } from '../lib/agent-profile';
 
 /** A map that fails validation is kept aside rather than crashing load or being overwritten
  *  by the next save; the user is told once. */
@@ -272,7 +274,22 @@ function persistedAgentDefs(pt: PersistedTask, availableAgents: AgentDef[]): Age
   const defs =
     pt.agentDefs && pt.agentDefs.length > 0 ? pt.agentDefs : pt.agentDef ? [pt.agentDef] : [];
   for (const def of defs) enrichAgentDef(def, availableAgents);
-  return defs;
+  return withLegacyClaudeModel(pt, defs);
+}
+
+/**
+ * Tasks once stored their Claude model and effort beside the agent def; the
+ * New Task model picker now writes them into the def's own args. Fold the old
+ * fields in, so such a task still resumes on the model it was created with.
+ */
+function withLegacyClaudeModel(pt: PersistedTask, defs: AgentDef[]): AgentDef[] {
+  const legacy = pt as PersistedTask & { agentModel?: unknown; agentEffort?: unknown };
+  const model = isAskCodeModel('claude', legacy.agentModel) ? legacy.agentModel : '';
+  const effort = isAskCodeEffort('claude', legacy.agentEffort) ? legacy.agentEffort : '';
+  if (!model && !effort) return defs;
+  return defs.map((def) =>
+    supportsClaudeLaunchOptions(def) ? reviewerWithModel(def, model, effort) : def,
+  );
 }
 
 function restoredAgentIds(pt: PersistedTask, count: number, used: Set<string>): string[] {
@@ -484,6 +501,7 @@ function toPersistedTask(task: Task, agentDefs: AgentDef[], collapsed?: boolean)
     baseBranch: task.baseBranch,
     externalWorktree: task.externalWorktree,
     skipPermissions: task.skipPermissions,
+    agentProfileDir: task.agentProfileDir,
     dockerMode: task.dockerMode,
     dockerSource: task.dockerSource,
     dockerImage: task.dockerImage,
@@ -591,6 +609,7 @@ export async function saveState(): Promise<void> {
     lastProjectId: store.lastProjectId,
     lastTeleportProjectId: store.lastTeleportProjectId,
     lastAgentId: store.lastAgentId,
+    lastAgentProfileDir: store.lastAgentProfileDir,
     taskOrder: [...store.taskOrder],
     collapsedTaskOrder: [...store.collapsedTaskOrder],
     tasks: {},
@@ -832,6 +851,7 @@ interface LegacyPersistedState {
   lastProjectId?: string | null;
   lastTeleportProjectId?: string | null;
   lastAgentId?: string | null;
+  lastAgentProfileDir?: unknown;
   taskOrder: string[];
   collapsedTaskOrder?: string[];
   tasks: Record<string, PersistedTask & { projectId?: string }>;
@@ -975,6 +995,10 @@ export async function loadState(): Promise<void> {
   let projects: Project[] = raw.projects ?? [];
   let lastProjectId: string | null = raw.lastProjectId ?? null;
   const lastAgentId: string | null = raw.lastAgentId ?? null;
+  const lastAgentProfileDir =
+    typeof raw.lastAgentProfileDir === 'string' && raw.lastAgentProfileDir
+      ? raw.lastAgentProfileDir
+      : null;
 
   // Assign colors to projects that don't have one (backward compat)
   // Also migrate defaultDirectMode -> defaultGitIsolation
@@ -1147,6 +1171,7 @@ export async function loadState(): Promise<void> {
       s.lastProjectId = lastProjectId;
       s.lastTeleportProjectId = raw.lastTeleportProjectId ?? null;
       s.lastAgentId = lastAgentId;
+      s.lastAgentProfileDir = lastAgentProfileDir;
       s.taskOrder = raw.taskOrder;
       s.activeTaskId = raw.activeTaskId;
       s.sidebarVisible = raw.sidebarVisible;
@@ -1486,6 +1511,10 @@ export async function loadState(): Promise<void> {
           baseBranch: legacy.baseBranch || undefined,
           externalWorktree: pt.externalWorktree,
           skipPermissions: pt.skipPermissions === true,
+          agentProfileDir:
+            typeof pt.agentProfileDir === 'string' && pt.agentProfileDir
+              ? pt.agentProfileDir
+              : undefined,
           dockerMode: pt.dockerMode === true ? true : undefined,
           dockerSource:
             pt.dockerMode === true
@@ -1660,6 +1689,10 @@ export async function loadState(): Promise<void> {
           baseBranch: legacyCollapsed.baseBranch || undefined,
           externalWorktree: pt.externalWorktree,
           skipPermissions: pt.skipPermissions === true,
+          agentProfileDir:
+            typeof pt.agentProfileDir === 'string' && pt.agentProfileDir
+              ? pt.agentProfileDir
+              : undefined,
           dockerMode: pt.dockerMode === true ? true : undefined,
           dockerSource:
             pt.dockerMode === true

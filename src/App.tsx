@@ -71,6 +71,7 @@ import {
   store,
   waitingCardChanges,
   loadAgents,
+  loadClaudeProfiles,
   loadState,
   isStateLoaded,
   saveState,
@@ -189,6 +190,7 @@ import { startPreviousTaskTracker } from './store/previous-task';
 import { startTaskVisitTracker } from './store/task-visits';
 import type { PlanContentMessage } from './store/canvas';
 import { CircleCheckIcon, GitHubMarkIcon, SyncIcon } from './components/icons';
+import { taskProfileEnv } from './lib/agent-profile';
 
 const ThinkingSpace = lazy(() =>
   import('./components/thinking/ThinkingSpace').then((m) => ({ default: m.ThinkingSpace })),
@@ -528,6 +530,7 @@ function App() {
     })();
 
     await loadAgents();
+    void loadClaudeProfiles();
     invoke<boolean>(IPC.CheckDockerAvailable).then(
       (available) => setDockerAvailable(available),
       () => setDockerAvailable(false),
@@ -578,7 +581,10 @@ function App() {
           agentCommand: agentDef?.command ?? 'claude',
           agentArgs: agentDef?.args ?? [],
           agentEnvFile: agentDef ? store.agentEnvFiles[agentDef.id] : undefined,
-          agentEnv: agentDef?.env,
+          agentEnv: {
+            ...agentDef?.env,
+            ...taskProfileEnv(task, agentDef ?? { command: 'claude' }),
+          },
           dockerContainerName,
           dockerImage: task.dockerMode ? task.dockerImage : undefined,
         })

@@ -51,6 +51,9 @@ interface AskCodeRequest {
   envFile?: string;
   /** Project whose agent env vars apply, as set with `SetProjectAgentEnv`. */
   projectId?: string;
+  /** `AgentDef.env` for the agent behind the chosen provider. Overridden by the
+   *  env file and project env vars. */
+  agentEnv?: Record<string, string>;
 }
 
 const activeRequests = new RequestRegistry<ChildProcess>({
@@ -104,15 +107,24 @@ export function cancelAllConsults(): void {
  * The environment an ask-code CLI runs in. It is the same CLI an agent
  * terminal runs, so it needs the same credentials — otherwise configuring an
  * env file fixes the terminals and leaves this silently broken. Project env
- * vars override the file, as they do for agent terminals.
+ * vars override the file, as they do for agent terminals, and the file
+ * overrides the agent definition's env — the same order as buildPtySpawnEnv.
  */
-export function askCodeEnv(envFile?: string, projectId?: string): Record<string, string> {
+export function askCodeEnv(
+  envFile?: string,
+  projectId?: string,
+  agentEnv?: Record<string, string>,
+): Record<string, string> {
   const filtered: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined) filtered[k] = v;
   }
   const fileEnv = envFile?.trim() ? loadEnvFile(envFile) : {};
-  for (const [k, v] of Object.entries({ ...fileEnv, ...projectAgentEnv(projectId) })) {
+  for (const [k, v] of Object.entries({
+    ...(agentEnv ?? {}),
+    ...fileEnv,
+    ...projectAgentEnv(projectId),
+  })) {
     if (!ENV_BLOCK_LIST.has(k)) filtered[k] = v;
   }
   // Clear env vars that prevent nested agent sessions
@@ -162,7 +174,7 @@ function askAboutCodeClaude(
   // Structured purposes (tours) pipe their prompt over stdin and answer with JSON.
   const consult = args.purpose === 'consult';
   validateCommand('claude');
-  const baseEnv = askCodeEnv(envFile, args.projectId);
+  const baseEnv = askCodeEnv(envFile, args.projectId, args.agentEnv);
   const reads = readsWorktree(args.purpose);
   const login = reads ? restrictedClaudeLogin(baseEnv) : { args: [], env: baseEnv };
   // In a folder a Docker agent writes, the settings Claude Code loads there
@@ -392,7 +404,7 @@ function askAboutCodeCodex(
     {
       cwd: away ? neutralFolder() : args.cwd,
       env: {
-        ...askCodeEnv(args.envFile, args.projectId),
+        ...askCodeEnv(args.envFile, args.projectId, args.agentEnv),
         ...(away ? neutralFolderEnv() : {}),
       },
       stdio: ['pipe', 'pipe', 'pipe'],

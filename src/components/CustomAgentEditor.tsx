@@ -10,6 +10,7 @@ import { theme } from '../lib/theme';
 import type { AgentDef } from '../ipc/types';
 import { PlusIcon } from './icons';
 import { customAgentId, splitAgentArgs } from '../lib/custom-agents';
+import { formatAgentEnv, parseAgentEnv } from '../lib/agent-env';
 
 const compactButtonStyle = {
   padding: '6px 14px',
@@ -35,6 +36,7 @@ function AgentForm(props: {
   const [skipArgs, setSkipArgs] = createSignal(
     props.initial?.skip_permissions_args?.join(' ') ?? '',
   );
+  const [envText, setEnvText] = createSignal(formatAgentEnv(props.initial?.env));
 
   const canSubmit = () => name().trim().length > 0 && command().trim().length > 0;
 
@@ -46,6 +48,7 @@ function AgentForm(props: {
       args: splitAgentArgs(args()),
       resume_args: splitAgentArgs(resumeArgs()),
       skip_permissions_args: splitAgentArgs(skipArgs()),
+      env: parseAgentEnv(envText()),
     });
   }
 
@@ -116,6 +119,25 @@ function AgentForm(props: {
         skipArgs,
         setSkipArgs,
       )}
+      <label style={labelStyle()}>
+        Environment
+        <textarea
+          placeholder={'optional, one KEY=VALUE per line\ne.g. CLAUDE_CONFIG_DIR=~/.claude-work'}
+          value={envText()}
+          onInput={(e) => setEnvText(e.currentTarget.value)}
+          rows={3}
+          style={{
+            ...inputStyle(),
+            'font-family': "'JetBrains Mono', monospace",
+            resize: 'vertical',
+          }}
+        />
+      </label>
+      <span style={{ 'font-size': '12px', color: theme.fgSubtle, 'line-height': '1.5' }}>
+        Environment variables are set every time this agent launches, so one CLI can be added twice
+        under different profiles. They are stored in settings — keep secrets in the agent's env file
+        instead (Agent Environment, below), which overrides these.
+      </span>
       <span style={{ 'font-size': '12px', color: theme.fgSubtle }}>
         Arguments are split on spaces; quotes are not supported.
         <Show when={props.initial}> Changes apply the next time an agent starts or restarts.</Show>
@@ -221,6 +243,7 @@ export function CustomAgentEditor() {
                     }}
                   >
                     {[agent.command, ...(agent.args ?? [])].join(' ')}
+                    {agent.env ? ` · ${Object.keys(agent.env).join(' ')}` : ''}
                   </span>
                 </div>
                 <div style={{ display: 'flex', 'align-items': 'center', 'flex-shrink': 0 }}>

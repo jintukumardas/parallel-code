@@ -2027,6 +2027,7 @@ export function retryTaskMcpStartup(taskId: string): Promise<void> {
       // Sub-tasks are spawned by the coordinator in the main process, which has
       // no access to the settings store — hand it the env file up front.
       agentEnvFile: agentDef ? store.agentEnvFiles[agentDef.id] : undefined,
+      agentEnv: agentDef?.env,
       dockerContainerName,
       dockerImage: task.dockerImage,
     })

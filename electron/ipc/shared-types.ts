@@ -23,6 +23,12 @@ export interface AgentDef {
   /** Flags one pane adds to every launch, set by "Resume with flags…". Only
    *  ever set on a pane's own copy of the def, never on the shared defaults. */
   extra_args?: string[];
+  /** Environment variables applied every time this agent is spawned, so a
+   *  profile switch (CLAUDE_CONFIG_DIR, a base-URL override, …) travels with the
+   *  agent rather than being pinned to one task. Lowest precedence of the env
+   *  sources: the agent's env file, project env and per-task env all override
+   *  it. ENV_BLOCK_LIST still applies — see buildPtySpawnEnv. */
+  env?: Record<string, string>;
 }
 
 export interface CreateTaskResult {

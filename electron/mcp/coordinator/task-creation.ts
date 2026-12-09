@@ -343,6 +343,7 @@ async function createTaskUnchecked(
         cwd: result.worktree_path,
         env: {},
         envFile: opts.agentEnvFile ?? coordinatorState.agentEnvFile,
+        agentEnv: coordinatorState.agentEnv,
         projectId: projId,
         cols: 120,
         rows: 40,

@@ -16,6 +16,7 @@ import { errMessage } from '../log.js';
 import { atomicWriteFileSync } from '../mcp/atomic.js';
 import { buildPtySpawnEnv, validateCommand } from '../ipc/pty.js';
 import { loadEnvFile } from '../ipc/env-file.js';
+import { assertOptionalStringRecord } from '../ipc/validate.js';
 import {
   createWorktree,
   ensureWorktreeContainerExclude,
@@ -140,6 +141,12 @@ function validateCandidateSpecs(value: unknown): DocumentCandidateSpec[] {
       if (typeof v !== 'string') throw new Error(`candidate.${key} must be a string`);
       return v;
     };
+    const optEnv = (key: string): Record<string, string> | undefined => {
+      const v = c[key];
+      if (v === undefined || v === null) return undefined;
+      assertOptionalStringRecord(v, `candidate.${key}`);
+      return v;
+    };
     const label = str('label');
     if (!/^[A-Za-z0-9 _-]{1,24}$/.test(label)) throw new Error('candidate.label is invalid');
     const agentId = str('agentId');
@@ -177,6 +184,7 @@ function validateCandidateSpecs(value: unknown): DocumentCandidateSpec[] {
       sessionId,
       sessionLastSha,
       envFile: optStr('envFile'),
+      agentEnv: optEnv('agentEnv'),
     };
   });
 }
@@ -1049,7 +1057,10 @@ function spawnCandidate(
   if (!active) return;
 
   const fileEnv = spec.envFile?.trim() ? loadEnvFile(spec.envFile) : {};
-  const { dockerFolder, env } = dockerFolderLaunch(projectRoot, buildPtySpawnEnv({}, fileEnv));
+  const { dockerFolder, env } = dockerFolderLaunch(
+    projectRoot,
+    buildPtySpawnEnv({}, fileEnv, {}, spec.agentEnv),
+  );
   const launch = buildHeadlessLaunch({
     agentId: spec.agentId,
     command: spec.command,

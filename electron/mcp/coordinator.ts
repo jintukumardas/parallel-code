@@ -120,6 +120,7 @@ export class Coordinator implements CoordinatorInternals {
     args: [],
   };
   private coordinatorAgentEnvFile: string | undefined;
+  private coordinatorAgentEnv: Record<string, string> | undefined;
   coordinators = new Map<string, CoordinatorState>();
   // Serializes concurrent preamble writes to the same file path.
   preambleWriteQueue = new Map<string, Promise<void>>();
@@ -276,6 +277,14 @@ export class Coordinator implements CoordinatorInternals {
     const state = this.coordinators.get(coordinatorTaskId);
     if (state) state.agentEnvFile = envFile;
     this.coordinatorAgentEnvFile = envFile;
+  }
+
+  /** Same reasoning as the env file: a coordinator running the "work" Claude
+   *  profile must not hand its sub-tasks the default one. */
+  setCoordinatorAgentEnv(coordinatorTaskId: string, env: Record<string, string> | undefined): void {
+    const state = this.coordinators.get(coordinatorTaskId);
+    if (state) state.agentEnv = env;
+    this.coordinatorAgentEnv = env;
   }
 
   setDockerContainerName(coordinatorTaskId: string, name: string | null): void {
@@ -511,6 +520,7 @@ export class Coordinator implements CoordinatorInternals {
       mcpServerInfo: null,
       spawnDefaults: { ...(opts?.spawnDefaults ?? this.coordinatorSpawnDefaults) },
       agentEnvFile: opts?.agentEnvFile ?? this.coordinatorAgentEnvFile,
+      agentEnv: this.coordinatorAgentEnv,
       automaticNotifications: opts?.automaticNotifications ?? true,
       paused: opts?.paused ?? false,
       launchEpoch: 0,

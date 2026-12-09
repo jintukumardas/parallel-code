@@ -72,6 +72,11 @@ export function AskCodeCard(props: AskCodeCardProps) {
       effort: effortToSend(store.askCodeProvider, store.askCodeModel),
       envFile: askCodeEnvFile(store.askCodeProvider, store.agentEnvFiles),
       projectId: projectIdForPath(props.worktreePath),
+      // Ask Code shells out to the provider's CLI, so it follows that agent's
+      // environment — including a profile override.
+      agentEnv: store.availableAgents.find(
+        (a) => a.id === (store.askCodeProvider === 'codex' ? 'codex' : 'claude-code'),
+      )?.env,
     }).catch((err: unknown) => {
       setError(errMessage(err));
       setLoading(false);

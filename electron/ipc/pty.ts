@@ -353,6 +353,9 @@ export interface SpawnAgentArgs {
   envFile?: string;
   /** Project whose agent env vars apply; the main process holds the values. */
   projectId?: string;
+  /** `AgentDef.env` for the agent being launched — its own baseline environment.
+   *  Lowest precedence: the env file, project and per-task env all override it. */
+  agentEnv?: Record<string, string>;
   cols: number;
   rows: number;
   isShell?: boolean;
@@ -478,6 +481,7 @@ export function buildPtySpawnEnv(
   rendererEnv: Record<string, string> = {},
   fileEnv: Record<string, string> = {},
   projectEnv: Record<string, string> = {},
+  agentEnv: Record<string, string> = {},
 ): Record<string, string> {
   const spawnEnv: Record<string, string> = {
     ...copyProcessEnv(),
@@ -485,11 +489,19 @@ export function buildPtySpawnEnv(
     COLORTERM: 'truecolor',
   };
 
-  // All override the inherited login-shell environment: per-task env wins over
-  // the project's variables, which win over the agent's file, so one agent file
-  // can serve every project. All stay subject to ENV_BLOCK_LIST so the main
-  // process remains authoritative over PATH/HOME/SHELL and the MCP token.
-  for (const [key, value] of Object.entries({ ...fileEnv, ...projectEnv, ...rendererEnv })) {
+  // All override the inherited login-shell environment, in order of how
+  // specific the source is: the agent definition is the agent's own baseline
+  // (a profile switch that rides with the agent), then the agent's env file,
+  // then the project's variables (so one agent file can serve every project),
+  // and per-task env is the narrowest, so it wins. All stay subject to
+  // ENV_BLOCK_LIST so the main process remains authoritative over
+  // PATH/HOME/SHELL and the MCP token.
+  for (const [key, value] of Object.entries({
+    ...agentEnv,
+    ...fileEnv,
+    ...projectEnv,
+    ...rendererEnv,
+  })) {
     if (!ENV_BLOCK_LIST.has(key)) spawnEnv[key] = value;
   }
 
@@ -894,7 +906,7 @@ export async function spawnAgent(
   // Docker skips project variables: values such as `~/.claude-work` name host
   // paths the container does not mount.
   const projectEnv = args.dockerMode ? {} : projectAgentEnv(args.projectId);
-  const spawnEnv = buildPtySpawnEnv(args.env, fileEnv, projectEnv);
+  const spawnEnv = buildPtySpawnEnv(args.env, fileEnv, projectEnv, args.agentEnv);
   const launchId = crypto.randomUUID();
 
   // Backfill sandbox placeholders for pre-existing worktrees (and anywhere

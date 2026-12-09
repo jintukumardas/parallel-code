@@ -258,7 +258,7 @@ export function addCustomAgent(agent: AgentDef): void {
 /** The fields a custom agent's editor sets; its id never changes. */
 export type CustomAgentFields = Pick<
   AgentDef,
-  'name' | 'command' | 'args' | 'resume_args' | 'skip_permissions_args'
+  'name' | 'command' | 'args' | 'resume_args' | 'skip_permissions_args' | 'env'
 >;
 
 /** Same def with the edited fields, keeping what a pane added to its own copy. */

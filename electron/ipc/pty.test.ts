@@ -334,6 +334,45 @@ describe('buildPtySpawnEnv', () => {
     expect(env.PATH).not.toBe('/bad');
     expect(env.PARALLEL_CODE_MCP_TOKEN).toBe('host-token');
   });
+
+  it('applies agent definition env over the inherited environment', () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/home/u/.claude');
+
+    const env = buildPtySpawnEnv({}, {}, {}, { CLAUDE_CONFIG_DIR: '/home/u/.claude-work' });
+
+    expect(env.CLAUDE_CONFIG_DIR).toBe('/home/u/.claude-work');
+  });
+
+  it('ranks agent definition env below the env file, project env and per-task env', () => {
+    const fromFile = buildPtySpawnEnv({}, { KEY: 'file' }, {}, { KEY: 'def' });
+    expect(fromFile.KEY).toBe('file');
+
+    const fromProject = buildPtySpawnEnv({}, { KEY: 'file' }, { KEY: 'project' }, { KEY: 'def' });
+    expect(fromProject.KEY).toBe('project');
+
+    const fromTask = buildPtySpawnEnv(
+      { KEY: 'per-task' },
+      { KEY: 'file' },
+      { KEY: 'project' },
+      { KEY: 'def' },
+    );
+    expect(fromTask.KEY).toBe('per-task');
+  });
+
+  it('keeps the block list authoritative over agent definition env', () => {
+    vi.stubEnv('PARALLEL_CODE_MCP_TOKEN', 'host-token');
+
+    const env = buildPtySpawnEnv(
+      {},
+      {},
+      {},
+      { PATH: '/tmp/bad-path', HOME: '/tmp/bad-home', PARALLEL_CODE_MCP_TOKEN: 'def-token' },
+    );
+
+    expect(env.PATH).not.toBe('/tmp/bad-path');
+    expect(env.HOME).not.toBe('/tmp/bad-home');
+    expect(env.PARALLEL_CODE_MCP_TOKEN).toBe('host-token');
+  });
 });
 
 describe('spawnAgent project env', () => {

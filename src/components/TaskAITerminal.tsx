@@ -959,6 +959,7 @@ function AgentTerminalPane(props: {
                     )}
                     cwd={props.task.worktreePath}
                     envFile={store.agentEnvFiles[a().def.id]}
+                    agentEnv={a().def.env}
                     dockerMode={runsInDocker(props.task)}
                     dockerImage={dockerImageOf(props.task)}
                     dockerMountWorktreeParent={dockerMountsWorktreeParent(props.task)}

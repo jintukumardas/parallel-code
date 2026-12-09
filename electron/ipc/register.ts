@@ -236,6 +236,7 @@ import {
   assertOptionalBoolean,
   expandHome,
   validatePath,
+  assertOptionalStringRecord,
 } from './validate.js';
 import { registerDocumentHandlers } from '../documents/register.js';
 import { registerProjectDataHandlers } from '../projects/register.js';
@@ -367,6 +368,7 @@ export function validateStartMCPServerArgs(args: Record<string, unknown>): void 
   if (args.agentCommand !== undefined) assertString(args.agentCommand, 'agentCommand');
   if (args.agentArgs !== undefined) assertStringArray(args.agentArgs, 'agentArgs');
   assertOptionalString(args.agentEnvFile, 'agentEnvFile');
+  assertOptionalStringRecord(args.agentEnv, 'agentEnv');
   assertOptionalBoolean(args.skipPermissions, 'skipPermissions');
   assertOptionalBoolean(args.propagateSkipPermissions, 'propagateSkipPermissions');
   if (args.maxConcurrentTasks !== undefined)
@@ -776,6 +778,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
       assertStringArray(args.managedMcpLaunchArgs, 'managedMcpLaunchArgs');
     assertOptionalString(args.envFile, 'envFile');
     assertOptionalString(args.projectId, 'projectId');
+    assertOptionalStringRecord(args.agentEnv, 'agentEnv');
     if (args.cwd) validatePath(args.cwd, 'cwd');
     // A project setup script runs in a task terminal of its own. The main
     // process picks the shell and flags, so the renderer never builds a
@@ -1786,6 +1789,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
       throw new Error('Invalid code Q&A reasoning level');
     assertOptionalString(args.envFile, 'envFile');
     assertOptionalString(args.projectId, 'projectId');
+    assertOptionalStringRecord(args.agentEnv, 'agentEnv');
     askAboutCode(win, {
       purpose: args.purpose,
       requestId: args.requestId,
@@ -1797,6 +1801,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
       effort: args.effort,
       envFile: args.envFile,
       projectId: args.projectId,
+      agentEnv: args.agentEnv,
     });
   });
 
@@ -2637,6 +2642,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
         agentCommand?: string;
         agentArgs?: string[];
         agentEnvFile?: string;
+        agentEnv?: Record<string, string>;
         dockerContainerName?: string;
         dockerImage?: string;
         maxConcurrentTasks?: number;
@@ -2787,6 +2793,7 @@ export function registerAllHandlers(win: BrowserWindow): void {
         args.agentArgs ?? [],
       );
       coordinator.setCoordinatorAgentEnvFile(args.coordinatorTaskId, args.agentEnvFile);
+      coordinator.setCoordinatorAgentEnv(args.coordinatorTaskId, args.agentEnv);
 
       // In docker mode the coordinator agent auto-discovers .mcp.json in the project root.
       // No host-temp configPath needed.

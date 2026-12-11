@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_BINDINGS } from '../defaults';
+import { isMacPlatform, matchesKeyEvent } from '../match';
 
 const APP_LAYER_IDS = [
   'app.nav.row-up',
@@ -26,6 +27,7 @@ const APP_LAYER_IDS = [
   'app.toggle-sidebar',
   'app.toggle-focus-mode',
   'app.toggle-agent-maximized',
+  'app.voice-talk',
   'app.toggle-board-view',
   'app.toggle-github-issues',
   'app.toggle-project-chat',
@@ -89,6 +91,24 @@ describe('DEFAULT_BINDINGS', () => {
       global: true,
     });
     expect(binding?.modifiers).not.toHaveProperty('cmdOrCtrl');
+  });
+
+  it('binds talking to the agent to Cmd/Ctrl+Shift+Space, matched with Shift held', () => {
+    const binding = DEFAULT_BINDINGS.find((b) => b.id === 'app.voice-talk');
+    if (!binding) throw new Error('expected app.voice-talk');
+    expect(binding).toMatchObject({ action: 'voiceTalk', global: true });
+    const press = (key: string, shiftKey = true) =>
+      ({
+        key,
+        shiftKey,
+        altKey: false,
+        metaKey: isMacPlatform,
+        ctrlKey: !isMacPlatform,
+      }) as KeyboardEvent;
+    // The space bar's key stays ' ' with Shift held, unlike letters and digits.
+    expect(matchesKeyEvent(press(' '), binding)).toBe(true);
+    expect(matchesKeyEvent(press(' ', false), binding)).toBe(false);
+    expect(matchesKeyEvent(press('Spacebar'), binding)).toBe(false);
   });
 
   it('has no duplicate IDs', () => {

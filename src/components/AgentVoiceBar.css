@@ -1,0 +1,116 @@
+/* Overlaid on the agent terminal's bottom edge, so coming and going never moves the terminal. */
+.agent-voice-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100% - 24px));
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-soft);
+  color: var(--fg-muted);
+  font-size: 12px;
+  animation: agentVoiceEnter var(--motion-enter) var(--ease-out);
+}
+
+@keyframes agentVoiceEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.agent-voice-mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out);
+}
+
+.agent-voice-mic:hover:not(:disabled),
+.agent-voice-mic:focus-visible {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.agent-voice-mic:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Listening is a pressed toggle with live work behind it: accent, and the shared pulse. */
+.agent-voice-mic[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: statusPulse 1.9s ease-in-out infinite;
+}
+
+.agent-voice-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-voice-text > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.agent-voice-heard {
+  color: var(--fg);
+}
+
+.agent-voice-live {
+  color: var(--fg);
+}
+
+.agent-voice-action {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out);
+}
+
+.agent-voice-action:hover,
+.agent-voice-action:focus-visible {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+/* The primary action is marked by full-strength text, not colour. */
+.agent-voice-action.is-primary {
+  color: var(--fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-voice-bar,
+  .agent-voice-mic[aria-pressed='true'] {
+    animation: none;
+  }
+}

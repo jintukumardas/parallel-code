@@ -410,6 +410,19 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     global: true,
   },
   {
+    id: 'app.voice-talk',
+    layer: 'app',
+    category: 'App',
+    description: 'Talk to the agent (voice mode)',
+    platform: 'both',
+    // KeyboardEvent.key for the space bar is ' ', with or without Shift.
+    key: ' ',
+    modifiers: { cmdOrCtrl: true, shift: true },
+    action: 'voiceTalk',
+    // Global so it works while typing in the agent terminal.
+    global: true,
+  },
+  {
     id: 'app.toggle-board-view',
     layer: 'app',
     category: 'App',

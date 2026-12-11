@@ -1,7 +1,8 @@
 import { For, Match, Show, Switch, type JSX } from 'solid-js';
 import { VOICE_SPEEDS } from '../../../electron/shared/voice';
+import { mod } from '../../lib/platform';
 import { theme } from '../../lib/theme';
-import { setVoiceSpeed, setVoiceToursEnabled, store } from '../../store/store';
+import { setVoiceModeEnabled, setVoiceSpeed, setVoiceToursEnabled, store } from '../../store/store';
 import { createVoiceModel } from '../../voice/create-voice-model';
 import { SettingsCard, SettingsCheckboxRow, settingsFieldStyle } from './settings-ui';
 
@@ -59,13 +60,15 @@ function ModelRow(props: { model: ReturnType<typeof createVoiceModel> }): JSX.El
   );
 }
 
-/** Voice tours in Settings › Experimental: the switch, the voice download, and its speed. */
+/** Voice in Settings › Experimental: the tours and voice mode switches, the voice download
+ *  they share, and its speed. */
 export function VoiceSettings(): JSX.Element {
   const model = createVoiceModel();
+  const voiceUsed = () => store.voiceToursEnabled || store.voiceModeEnabled;
   // Off with the voice still downloaded, the row stays so the space can be freed.
   const showModel = () => {
     const state = model.status()?.state;
-    return store.voiceToursEnabled || (state !== undefined && state !== 'missing');
+    return voiceUsed() || (state !== undefined && state !== 'missing');
   };
   return (
     <>
@@ -75,10 +78,16 @@ export function VoiceSettings(): JSX.Element {
         onChange={setVoiceToursEnabled}
         description="Document and plan tours get a Play button that narrates them like a presentation, and you can hold V or the mic button to ask the guide out loud. Speech and listening run on this computer after a one-time download; your voice never leaves it. English only."
       />
+      <SettingsCheckboxRow
+        label="Voice mode for agents"
+        checked={store.voiceModeEnabled}
+        onChange={setVoiceModeEnabled}
+        description={`A mic button in each task's header turns voice mode on: the agent's finished replies are read aloud, and ${mod}+Shift+Space talks back (tap to start and again to send, or hold). Uses the same on-device voice as tours; nothing you say leaves this computer. English only.`}
+      />
       <Show when={showModel()}>
         <SettingsCard gap="8px">
           <ModelRow model={model} />
-          <Show when={store.voiceToursEnabled}>
+          <Show when={voiceUsed()}>
             <label style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
               <span style={{ flex: '1', 'font-size': '13px', color: theme.fg }}>Speed</span>
               <select

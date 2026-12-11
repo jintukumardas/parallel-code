@@ -172,6 +172,7 @@ import { resetForNewMatch } from './arena/store';
 import { startDesktopNotificationWatcher } from './store/desktopNotifications';
 import { startFinishRequestWatcher } from './components/finish-request-watcher';
 import { startSuperProductivitySync, startSpOpenListener } from './store/store';
+import { pressVoiceTalk } from './voice/voice-talk-key';
 import { isTaskBackgrounded, startBackgroundTaskWatcher } from './store/background-tasks';
 import { startTurnWatcher } from './store/turn-watcher';
 import { showPlanTasks, startKanbanAutomation } from './store/kanban';
@@ -859,6 +860,7 @@ function App() {
         withViewTransition(() => setWorkspaceView(next), workspaceViewTransitionTypes(next));
       },
       toggleAgentMaximized: () => toggleTaskAgentMaximized(),
+      voiceTalk: (e) => pressVoiceTalk(e),
       toggleBoardView: () => withViewTransition(toggleBoardView),
       toggleGitHubIssues: () => toggleGitHubIssues(),
       toggleProjectChat: () => toggleProjectChat(),

@@ -19,6 +19,7 @@ function makeSlice(
     collapsedTaskOrder: [],
     taskSplitMode: {},
     taskAgentMaximized: {},
+    taskVoiceMode: {},
     taskShellAutoLayout: {},
   };
 }

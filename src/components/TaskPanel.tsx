@@ -38,6 +38,7 @@ import {
   isTaskPromptInputShown,
   runsInDocker,
   isTaskAgentMaximized,
+  isTaskVoiceMode,
 } from '../store/store';
 import { markFeatureHintSeen } from '../store/onboarding';
 import { useFocusRegistration } from '../lib/focus-registration';
@@ -47,6 +48,7 @@ import {
   scheduleTaskFocus,
 } from '../store/focused-panel';
 import { ResizablePanel, type PanelChild } from './ResizablePanel';
+import { AgentVoiceMode } from './AgentVoiceBar';
 import {
   CANVAS_DEFAULT_WIDTH,
   CANVAS_MIN_WIDTH,
@@ -800,6 +802,9 @@ function TaskPanelBody(props: TaskPanelProps) {
           promptHandle={promptHandle}
           onTranscriptMarksReady={handleTranscriptMarks}
         />
+        <Show when={store.voiceModeEnabled && isTaskVoiceMode(props.task.id)}>
+          <AgentVoiceMode taskId={props.task.id} isActive={props.isActive} />
+        </Show>
       </div>
       <TaskSuggestionCards task={props.task} />
       <VisualizationOfferCard task={props.task} />

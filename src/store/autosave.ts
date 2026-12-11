@@ -99,6 +99,7 @@ export function structuralSnapshot(): string {
     allowCrossProjectReads: store.allowCrossProjectReads,
     documentWorkspacesEnabled: store.documentWorkspacesEnabled,
     voiceToursEnabled: store.voiceToursEnabled,
+    voiceModeEnabled: store.voiceModeEnabled,
     voiceSpeed: store.voiceSpeed,
     coordinatorControlHintDismissed: store.coordinatorControlHintDismissed,
     featureHintsEnabled: store.featureHintsEnabled,

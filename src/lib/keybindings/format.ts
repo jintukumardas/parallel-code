@@ -9,6 +9,7 @@ function formatKeyName(key: string): string {
   if (key === 'Backspace') return '\u232B';
   if (key === 'Enter') return '\u21B5';
   if (key === 'Escape') return 'Esc';
+  if (key === ' ') return 'Space';
   return key.length === 1 ? key.toUpperCase() : key;
 }
 

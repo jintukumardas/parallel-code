@@ -704,6 +704,7 @@ export async function saveState(): Promise<void> {
     allowCrossProjectReads: store.allowCrossProjectReads || undefined,
     documentWorkspacesEnabled: store.documentWorkspacesEnabled || undefined,
     voiceToursEnabled: store.voiceToursEnabled || undefined,
+    voiceModeEnabled: store.voiceModeEnabled || undefined,
     voiceSpeed: store.voiceSpeed === 1 ? undefined : store.voiceSpeed,
     documentFullWidth: store.documentFullWidth || undefined,
     hideTaskNotes: store.hideTaskNotes || undefined,
@@ -934,6 +935,7 @@ interface LegacyPersistedState {
   allowCrossProjectReads?: unknown;
   documentWorkspacesEnabled?: unknown;
   voiceToursEnabled?: unknown;
+  voiceModeEnabled?: unknown;
   voiceSpeed?: unknown;
   taskContext?: unknown;
   documentFullWidth?: unknown;
@@ -1363,6 +1365,7 @@ export async function loadState(): Promise<void> {
       s.allowCrossProjectReads = raw.allowCrossProjectReads === true;
       s.documentWorkspacesEnabled = raw.documentWorkspacesEnabled === true;
       s.voiceToursEnabled = raw.voiceToursEnabled === true;
+      s.voiceModeEnabled = raw.voiceModeEnabled === true;
       s.voiceSpeed = parseVoiceSpeed(raw.voiceSpeed);
       s.documentFullWidth = raw.documentFullWidth === true;
       s.hideTaskNotes = raw.hideTaskNotes === true;

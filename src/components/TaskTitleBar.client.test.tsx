@@ -46,6 +46,8 @@ beforeEach(() => {
   setStore('tasks', reconcile({ one: { ...task } }));
   setStore('taskOrder', ['one']);
   setStore('focusMode', false);
+  setStore('voiceModeEnabled', false);
+  setStore('taskVoiceMode', reconcile({}));
   setPushing(false);
   setPushSuccess(false);
   setTour(undefined);
@@ -309,6 +311,7 @@ it('dismisses Later with Escape or an outside click', () => {
 });
 
 it('orders task decisions, view controls, and close', () => {
+  expect(button('Turn on voice mode')).toBeUndefined();
   const labels = [...container.querySelectorAll('.task-title-actions button')].map(
     (item) => item.getAttribute('aria-label') ?? item.textContent?.trim(),
   );
@@ -478,4 +481,23 @@ it('maximizes the agent terminal from the header and restores the panes', () => 
   maximize()?.click();
   expect(store.taskAgentMaximized.one).toBeUndefined();
   expect(maximize()?.getAttribute('aria-pressed')).toBe('false');
+});
+
+it('offers voice mode first among the view controls once the setting is on, and toggles it', () => {
+  expect(button('Turn on voice mode')).toBeUndefined();
+  setStore('voiceModeEnabled', true);
+
+  const group = container.querySelector('[role="group"][aria-label="View actions"]');
+  const first = group?.querySelector('button');
+  expect(first?.getAttribute('aria-label')).toBe('Turn on voice mode');
+  expect(first?.getAttribute('aria-pressed')).toBe('false');
+
+  first?.click();
+  expect(store.taskVoiceMode.one).toBe(true);
+  const voice = button('Turn off voice mode');
+  expect(voice?.getAttribute('aria-pressed')).toBe('true');
+
+  voice?.click();
+  expect(store.taskVoiceMode.one).toBeUndefined();
+  expect(button('Turn on voice mode')?.getAttribute('aria-pressed')).toBe('false');
 });

@@ -363,6 +363,20 @@ export function setVoiceToursEnabled(enabled: boolean): void {
   setStore('voiceToursEnabled', enabled);
 }
 
+/** Turning the setting off also turns voice mode off in every task. */
+export function setVoiceModeEnabled(enabled: boolean): void {
+  batch(() => {
+    setStore('voiceModeEnabled', enabled);
+    if (enabled) return;
+    setStore(
+      'taskVoiceMode',
+      produce((voice) => {
+        for (const taskId of Object.keys(voice)) delete voice[taskId];
+      }),
+    );
+  });
+}
+
 export function setVoiceSpeed(speed: number): void {
   setStore('voiceSpeed', speed);
 }
@@ -493,6 +507,32 @@ export function toggleTaskAgentMaximized(
   if (panel && panel !== 'title' && panel !== 'prompt' && !isAiTerminalPanel(panel)) {
     setTaskFocusedPanel(taskId, AI_TERMINAL_PANEL);
   }
+}
+
+export function isTaskVoiceMode(taskId: string): boolean {
+  return store.taskVoiceMode[taskId] === true;
+}
+
+/** The task's agent speaks its finished replies and listens for spoken prompts, or stops.
+ *  Turning it on needs the voice mode setting. */
+export function toggleTaskVoiceMode(
+  taskId: string | null = store.activeTaskId,
+  on?: boolean,
+): void {
+  if (!taskId || !store.tasks[taskId]) return;
+  const next = on ?? !isTaskVoiceMode(taskId);
+  if (next === isTaskVoiceMode(taskId)) return;
+  if (!next) {
+    setStore(
+      'taskVoiceMode',
+      produce((voice) => {
+        delete voice[taskId];
+      }),
+    );
+    return;
+  }
+  if (!store.voiceModeEnabled) return;
+  setStore('taskVoiceMode', taskId, true);
 }
 
 export function setWindowState(windowState: PersistedWindowState): void {

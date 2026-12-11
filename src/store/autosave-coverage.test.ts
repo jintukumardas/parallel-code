@@ -28,6 +28,7 @@ describe('autosave', () => {
     setStore({
       verboseLogging: true,
       documentFullWidth: true,
+      voiceModeEnabled: true,
       keybindingMigrationDismissed: true,
       shellLayoutOverride: 'grid',
       dockerImage: 'my-agent:1',

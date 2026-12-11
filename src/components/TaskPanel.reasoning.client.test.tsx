@@ -61,6 +61,8 @@ const layout = vi.hoisted(() => ({
     hideTaskNotes?: boolean;
     hideTaskChangedFiles?: boolean;
     taskAgentMaximized?: Record<string, boolean>;
+    voiceModeEnabled?: boolean;
+    taskVoiceMode?: Record<string, boolean>;
   }) => {},
 }));
 // How long the canvas document says it is; the canvas offers a tour of a long one only.
@@ -96,6 +98,8 @@ vi.mock('../store/store', async () => {
     hideTaskNotes: false,
     hideTaskChangedFiles: false,
     taskAgentMaximized: {} as Record<string, boolean>,
+    voiceModeEnabled: false,
+    taskVoiceMode: {} as Record<string, boolean>,
   });
   layout.set = (patch) => setStore(patch);
   pending.set = (action: unknown) => setStore('pendingAction', action);
@@ -145,6 +149,7 @@ vi.mock('../store/store', async () => {
     // One card stands in for all of them, so cards follow the master switch.
     enabledCards: () => (store.showCards ? [{ id: 'notes', slots: [] }] : []),
     isTaskAgentMaximized: (taskId: string) => store.taskAgentMaximized[taskId] === true,
+    isTaskVoiceMode: (taskId: string) => store.taskVoiceMode[taskId] === true,
     isTaskPromptInputShown: (task?: { promptInputRevealed?: boolean }) =>
       store.showPromptInput || task?.promptInputRevealed === true,
     showCanvasContext: vi.fn(),
@@ -235,6 +240,11 @@ vi.mock('./TaskAITerminal', async () => {
     },
   };
 });
+vi.mock('./AgentVoiceBar', () => ({
+  AgentVoiceMode: (props: { taskId: string }) => (
+    <div class="test-voice-mode" data-task={props.taskId} />
+  ),
+}));
 vi.mock('./cards/CardLine', () => ({
   CardLine: () => <div class="test-card-line" />,
 }));
@@ -1882,4 +1892,24 @@ it('maximized, shows only the agent terminal and its prompt, keeping the termina
   // Restored panes are the same elements, with whatever was typed in them.
   expect(container.querySelector('.test-notes')).toBe(notes);
   expect(container.querySelector('.test-files')).not.toBeNull();
+});
+
+it('shows voice mode over the agent terminal only while it is on for the task and in Settings', () => {
+  const { container } = mountEmptyTask();
+  const terminal = container.querySelector('.test-terminal');
+  expect(container.querySelector('.test-voice-mode')).toBeNull();
+
+  layout.set({ taskVoiceMode: { task: true } });
+  // The setting is still off, so the task's flag alone shows nothing.
+  expect(container.querySelector('.test-voice-mode')).toBeNull();
+
+  layout.set({ voiceModeEnabled: true });
+  const bar = expectDefined(container.querySelector('.test-voice-mode'));
+  expect(bar.getAttribute('data-task')).toBe('task');
+  // Overlaid in the terminal's own box, beside the terminal rather than replacing it.
+  expect(bar.parentElement).toBe(terminal?.parentElement);
+  expect(container.querySelector('.test-terminal')).toBe(terminal);
+
+  layout.set({ voiceModeEnabled: false, taskVoiceMode: {} });
+  expect(container.querySelector('.test-voice-mode')).toBeNull();
 });

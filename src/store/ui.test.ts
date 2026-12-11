@@ -28,6 +28,8 @@ type MockStore = {
   sidebarFocusedTaskId: string | null;
   terminalScreenReaderMode: boolean;
   taskAgentMaximized: Record<string, boolean>;
+  voiceModeEnabled: boolean;
+  taskVoiceMode: Record<string, boolean>;
   hideTaskNotes: boolean;
   hideTaskChangedFiles: boolean;
 };
@@ -95,6 +97,9 @@ import {
   setTerminalScreenReaderMode,
   isTaskAgentMaximized,
   toggleTaskAgentMaximized,
+  isTaskVoiceMode,
+  toggleTaskVoiceMode,
+  setVoiceModeEnabled,
   isTaskPaneHidden,
   setTaskPaneHidden,
 } from './ui';
@@ -122,6 +127,8 @@ beforeEach(() => {
     sidebarFocusedTaskId: null,
     terminalScreenReaderMode: false,
     taskAgentMaximized: {},
+    voiceModeEnabled: true,
+    taskVoiceMode: {},
     hideTaskNotes: false,
     hideTaskChangedFiles: false,
   });
@@ -422,6 +429,71 @@ describe('toggleTaskAgentMaximized', () => {
     toggleTaskAgentMaximized('missing');
 
     expect(mockStore.taskAgentMaximized).toEqual({});
+  });
+});
+
+describe('toggleTaskVoiceMode', () => {
+  it('turns voice mode on for the active task only', () => {
+    toggleTaskVoiceMode();
+
+    expect(isTaskVoiceMode('task-1')).toBe(true);
+    expect(isTaskVoiceMode('task-2')).toBe(false);
+  });
+
+  it('turns it off on a second toggle, removing the entry, and ignores an unknown task', () => {
+    toggleTaskVoiceMode('task-1');
+    toggleTaskVoiceMode('task-1');
+    toggleTaskVoiceMode('missing');
+
+    expect(mockStore.taskVoiceMode).toEqual({});
+  });
+
+  it('follows an explicit on or off', () => {
+    toggleTaskVoiceMode('task-2', true);
+    toggleTaskVoiceMode('task-2', true);
+    expect(mockStore.taskVoiceMode).toEqual({ 'task-2': true });
+
+    toggleTaskVoiceMode('task-2', false);
+    expect(mockStore.taskVoiceMode).toEqual({});
+  });
+
+  it('does not turn on while the setting is off, but can still turn off', () => {
+    mockStore.taskVoiceMode = { 'task-2': true };
+    mockStore.voiceModeEnabled = false;
+
+    toggleTaskVoiceMode('task-1');
+    toggleTaskVoiceMode('task-2');
+
+    expect(mockStore.taskVoiceMode).toEqual({});
+  });
+
+  it('does nothing without an active task', () => {
+    mockStore.activeTaskId = null;
+
+    toggleTaskVoiceMode();
+
+    expect(mockStore.taskVoiceMode).toEqual({});
+  });
+});
+
+describe('setVoiceModeEnabled', () => {
+  it('turns voice mode off in every task when the setting turns off', () => {
+    mockStore.taskVoiceMode = { 'task-1': true, 'task-2': true };
+
+    setVoiceModeEnabled(false);
+
+    expect(mockStore.voiceModeEnabled).toBe(false);
+    expect(mockStore.taskVoiceMode).toEqual({});
+  });
+
+  it('leaves tasks alone when the setting turns on', () => {
+    mockStore.voiceModeEnabled = false;
+    mockStore.taskVoiceMode = { 'task-1': true };
+
+    setVoiceModeEnabled(true);
+
+    expect(mockStore.voiceModeEnabled).toBe(true);
+    expect(mockStore.taskVoiceMode).toEqual({ 'task-1': true });
   });
 });
 

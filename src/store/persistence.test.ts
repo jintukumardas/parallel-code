@@ -2658,6 +2658,54 @@ describe('closed task panes persistence', () => {
   });
 });
 
+describe('voice mode setting persistence', () => {
+  function stateJson(extra: Record<string, unknown>): string {
+    return JSON.stringify({
+      projects: [],
+      lastProjectId: null,
+      lastAgentId: null,
+      taskOrder: [],
+      collapsedTaskOrder: [],
+      tasks: {},
+      activeTaskId: null,
+      sidebarVisible: true,
+      ...extra,
+    });
+  }
+
+  async function lastSaved(): Promise<Record<string, unknown>> {
+    mockInvoke.mockResolvedValueOnce(undefined);
+    await saveState();
+    const lastCall = mockInvoke.mock.calls[mockInvoke.mock.calls.length - 1];
+    return JSON.parse(lastCall[1].json) as Record<string, unknown>;
+  }
+
+  it('round-trips the setting when on', async () => {
+    mockInvoke.mockResolvedValueOnce(stateJson({ voiceModeEnabled: true }));
+    await loadState();
+    expect(store.voiceModeEnabled).toBe(true);
+    const saved = await lastSaved();
+    expect(saved.voiceModeEnabled).toBe(true);
+  });
+
+  it('loads anything but true as off and leaves it out of the file', async () => {
+    mockInvoke.mockResolvedValueOnce(stateJson({ voiceModeEnabled: 'yes' }));
+    await loadState();
+    expect(store.voiceModeEnabled).toBe(false);
+    const saved = await lastSaved();
+    expect(saved.voiceModeEnabled).toBeUndefined();
+  });
+
+  it('never saves which tasks have voice mode on', async () => {
+    mockInvoke.mockResolvedValueOnce(stateJson({ voiceModeEnabled: true }));
+    await loadState();
+    setStore('taskVoiceMode', { 'task-1': true });
+    const saved = await lastSaved();
+    expect(saved.taskVoiceMode).toBeUndefined();
+    setStore('taskVoiceMode', {});
+  });
+});
+
 describe('feature tips persistence', () => {
   function stateJson(extra: Record<string, unknown>): string {
     return JSON.stringify({

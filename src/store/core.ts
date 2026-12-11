@@ -143,12 +143,14 @@ export const [store, setStore] = createStore<AppStore>({
   boardSidePanelLeft: false,
   taskSplitMode: {},
   taskAgentMaximized: {},
+  taskVoiceMode: {},
   taskShellAutoLayout: {},
   verboseLogging: false,
   mcpOrchestrationEnabled: true,
   allowCrossProjectReads: false,
   documentWorkspacesEnabled: false,
   voiceToursEnabled: false,
+  voiceModeEnabled: false,
   voiceSpeed: 1,
   documentFullWidth: false,
   hideTaskNotes: false,
@@ -179,6 +181,7 @@ type CleanupPanelStore = Pick<
   | 'collapsedTaskOrder'
   | 'taskSplitMode'
   | 'taskAgentMaximized'
+  | 'taskVoiceMode'
   | 'taskShellAutoLayout'
 >;
 
@@ -195,6 +198,7 @@ export function cleanupPanelEntries(s: CleanupPanelStore, id: string): number {
   delete s.focusedPanel[id];
   delete s.taskSplitMode[id];
   delete s.taskAgentMaximized[id];
+  delete s.taskVoiceMode[id];
   delete s.taskShellAutoLayout[id];
   const prefixes = [id, `task:${id}`, `tiling:${id}`];
   for (const key of Object.keys(s.panelUserSize)) {

@@ -15,6 +15,12 @@ describe('formatKeyCombo', () => {
     );
   });
 
+  it('names the space bar', () => {
+    expect(formatKeyCombo({ key: ' ', modifiers: { cmdOrCtrl: true, shift: true } }, true)).toBe(
+      'Cmd + Shift + Space',
+    );
+  });
+
   it('does not duplicate platform-equivalent modifiers', () => {
     expect(formatKeyCombo({ key: 'k', modifiers: { cmdOrCtrl: true, meta: true } }, true)).toBe(
       'Cmd + K',

@@ -91,7 +91,8 @@ export function switcherActions(bindings: KeyBinding[], context: ActionContext):
 // from itself does nothing, and the open tasks already stand in for jump-to-N.
 // Moving focus or a task, or closing the focused panel, acts relative to
 // where the keyboard is, and picking from a list is no place to aim from.
-const LEFT_OUT = new Set(['closeDialogs', 'openTaskSwitcher', 'closeShell']);
+// Talking is press-to-talk (tap or hold the key), which a list entry cannot do.
+const LEFT_OUT = new Set(['closeDialogs', 'openTaskSwitcher', 'closeShell', 'voiceTalk']);
 const LEFT_OUT_PREFIXES = ['jumpToTask:', 'navigate', 'moveActiveTask:'];
 
 function paletteWorthy(action: string): boolean {

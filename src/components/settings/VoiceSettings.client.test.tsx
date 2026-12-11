@@ -39,6 +39,7 @@ beforeEach(() => {
   onDisk = status('missing');
   api.voiceStatus.mockImplementation(async () => onDisk);
   setStore('voiceToursEnabled', true);
+  setStore('voiceModeEnabled', false);
   setStore('voiceSpeed', 1);
 });
 
@@ -49,14 +50,39 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('offers nothing to manage while voice tours are off and the voice was never downloaded', async () => {
+it('offers nothing to manage while voice tours and voice mode are off and the voice was never downloaded', async () => {
   setStore('voiceToursEnabled', false);
   const host = mount();
   await vi.waitFor(() => expect(api.voiceStatus).toHaveBeenCalled());
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(host.textContent).toContain('Voice tours');
+  expect(host.textContent).toContain('Voice mode for agents');
   expect(host.querySelector('button')).toBeNull();
   expect(host.querySelector('select')).toBeNull();
+});
+
+function checkbox(host: HTMLElement, label: string): HTMLInputElement {
+  const row = [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label));
+  const input = row?.querySelector('input[type="checkbox"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error(`Missing ${label} checkbox`);
+  return input;
+}
+
+it('turns voice mode on, which shows the voice download and speed even with tours off', async () => {
+  setStore('voiceToursEnabled', false);
+  const host = mount();
+  await vi.waitFor(() => expect(api.voiceStatus).toHaveBeenCalled());
+  expect(host.querySelector('select')).toBeNull();
+
+  const voiceMode = checkbox(host, 'Voice mode for agents');
+  expect(voiceMode.checked).toBe(false);
+  voiceMode.click();
+
+  expect(store.voiceModeEnabled).toBe(true);
+  expect(store.voiceToursEnabled).toBe(false);
+  await vi.waitFor(() => button(host, 'Download'));
+  expect(host.querySelector('select')).not.toBeNull();
+  expect(checkbox(host, 'Voice mode for agents').checked).toBe(true);
 });
 
 it('downloads the voice with visible progress, then offers to remove it', async () => {

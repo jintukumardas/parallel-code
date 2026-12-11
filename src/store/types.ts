@@ -792,6 +792,7 @@ export interface PersistedState {
   allowCrossProjectReads?: boolean;
   documentWorkspacesEnabled?: boolean;
   voiceToursEnabled?: boolean;
+  voiceModeEnabled?: boolean;
   voiceSpeed?: number;
   documentFullWidth?: boolean;
   hideTaskNotes?: boolean;
@@ -1040,6 +1041,8 @@ export interface AppStore {
   taskSplitMode: Record<string, boolean>;
   /** Tasks whose agent terminal fills the task, everything else in its body hidden. Not persisted. */
   taskAgentMaximized: Record<string, boolean>;
+  /** Tasks whose agent speaks its replies and listens for spoken prompts. Not persisted. */
+  taskVoiceMode: Record<string, boolean>;
   /** Per-task shell arrangement picked from the available size; never persisted. */
   taskShellAutoLayout: Record<string, ShellLayoutMode>;
   verboseLogging: boolean;
@@ -1056,6 +1059,8 @@ export interface AppStore {
   documentWorkspacesEnabled: boolean;
   /** Experimental: on-page tours can be narrated aloud and asked by voice. */
   voiceToursEnabled: boolean;
+  /** Experimental: tasks can turn on voice mode, so the agent speaks its replies and listens. */
+  voiceModeEnabled: boolean;
   /** Narration speed, one of VOICE_SPEEDS; 1 is the voice's natural pace. */
   voiceSpeed: number;
   /** Let the rendered document take the whole column instead of a reading width. */

@@ -114,6 +114,7 @@ describe('autosave snapshot includes new-task-default fields', () => {
     ['documentFullWidth', false, true],
     ['hideTaskNotes', false, true],
     ['hideTaskChangedFiles', false, true],
+    ['voiceModeEnabled', false, true],
   ] as const)('%s changes the snapshot', (key, from, to) => {
     const set = setStore as (key: string, value: unknown) => void;
     set(key, from);

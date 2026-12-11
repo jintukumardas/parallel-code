@@ -14,6 +14,8 @@ import {
   closeTaskCanvas,
   isTaskAgentMaximized,
   toggleTaskAgentMaximized,
+  isTaskVoiceMode,
+  toggleTaskVoiceMode,
 } from '../store/store';
 import { EditableText, type EditableTextHandle } from './EditableText';
 import { IconButton } from './IconButton';
@@ -27,6 +29,7 @@ import {
   CollapseAltIcon,
   GitPullRequestIcon,
   ImageIcon,
+  MicIcon,
   PanelRightIcon,
   ReviewIcon,
   TourIcon,
@@ -269,6 +272,14 @@ export function TaskTitleBar(props: TaskTitleBarProps) {
           />
         </div>
         <div class="task-action-group" role="group" aria-label="View actions">
+          <Show when={store.voiceModeEnabled}>
+            <IconButton
+              icon={<MicIcon />}
+              onClick={() => toggleTaskVoiceMode(props.task.id)}
+              title={isTaskVoiceMode(props.task.id) ? 'Turn off voice mode' : 'Turn on voice mode'}
+              pressed={isTaskVoiceMode(props.task.id)}
+            />
+          </Show>
           <IconButton
             icon={<PanelRightIcon />}
             onClick={() =>

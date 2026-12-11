@@ -794,6 +794,8 @@ export interface PersistedState {
   voiceToursEnabled?: boolean;
   voiceSpeed?: number;
   documentFullWidth?: boolean;
+  hideTaskNotes?: boolean;
+  hideTaskChangedFiles?: boolean;
   coordinatorNotificationDelayMs?: number;
   maxIndependentTasksPerCreator?: number;
   coordinatorControlHintDismissed?: boolean;
@@ -1036,6 +1038,8 @@ export interface AppStore {
   boardPeek: boolean;
   /** Per-task flag: true when the task is rendering its focus-mode two-column layout. */
   taskSplitMode: Record<string, boolean>;
+  /** Tasks whose agent terminal fills the task, everything else in its body hidden. Not persisted. */
+  taskAgentMaximized: Record<string, boolean>;
   /** Per-task shell arrangement picked from the available size; never persisted. */
   taskShellAutoLayout: Record<string, ShellLayoutMode>;
   verboseLogging: boolean;
@@ -1056,6 +1060,10 @@ export interface AppStore {
   voiceSpeed: number;
   /** Let the rendered document take the whole column instead of a reading width. */
   documentFullWidth: boolean;
+  /** Closed from its heading: every task leaves out its Notes pane until reopened. */
+  hideTaskNotes: boolean;
+  /** Closed from its heading: every task leaves out its Changed Files pane until reopened. */
+  hideTaskChangedFiles: boolean;
   /** Project whose document workspace is open in the task area. */
   activeDocumentProjectId: string | null;
   coordinatorNotificationDelayMs: number;

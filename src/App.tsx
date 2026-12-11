@@ -110,6 +110,7 @@ import {
   workspaceView,
   workspaceViewTransitionTypes,
   toggleFocusMode,
+  toggleTaskAgentMaximized,
   initMCPListeners,
   markTaskMcpPending,
   applyTaskMcpLaunchResult,
@@ -857,6 +858,7 @@ function App() {
         const next = workspaceView() === 'focus' ? 'tiles' : 'focus';
         withViewTransition(() => setWorkspaceView(next), workspaceViewTransitionTypes(next));
       },
+      toggleAgentMaximized: () => toggleTaskAgentMaximized(),
       toggleBoardView: () => withViewTransition(toggleBoardView),
       toggleGitHubIssues: () => toggleGitHubIssues(),
       toggleProjectChat: () => toggleProjectChat(),

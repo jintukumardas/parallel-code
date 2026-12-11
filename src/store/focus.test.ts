@@ -21,6 +21,9 @@ type MockStore = {
   showPromptInput: boolean;
   sidebarVisible: boolean;
   taskSplitMode: Record<string, boolean>;
+  taskAgentMaximized: Record<string, boolean>;
+  hideTaskNotes: boolean;
+  hideTaskChangedFiles: boolean;
   shellLayoutOverride: 'row' | 'grid' | 'column' | null;
   taskShellAutoLayout: Record<string, 'row' | 'grid' | 'column'>;
   pendingAction: { type: 'close' | 'finish'; taskId: string } | null;
@@ -125,6 +128,9 @@ beforeEach(() => {
     showPromptInput: true,
     sidebarVisible: true,
     taskSplitMode: {},
+    taskAgentMaximized: {},
+    hideTaskNotes: false,
+    hideTaskChangedFiles: false,
     shellLayoutOverride: null,
     taskShellAutoLayout: {},
     pendingAction: null,
@@ -294,6 +300,53 @@ describe('focus navigation neighbor map', () => {
     navigateRow('down');
 
     expect(mockStore.focusedPanel['task-1']).toBe('shell-toolbar:0');
+  });
+
+  it('skips closed notes and moves from the title to the remaining pane', () => {
+    setTask('task-1');
+    mockStore.hideTaskNotes = true;
+    mockStore.focusedPanel['task-1'] = 'title';
+
+    navigateRow('down');
+
+    expect(mockStore.focusedPanel['task-1']).toBe('changed-files');
+  });
+
+  it('drops the notes row when both supporting panes are closed', () => {
+    setTask('task-1');
+    mockStore.hideTaskNotes = true;
+    mockStore.hideTaskChangedFiles = true;
+    mockStore.focusedPanel['task-1'] = 'title';
+
+    navigateRow('down');
+
+    expect(mockStore.focusedPanel['task-1']).toBe('shell-toolbar:0');
+  });
+
+  it('enters the remaining side pane from split-mode ai-terminal when changed files are closed', () => {
+    setTask('task-1');
+    mockStore.taskSplitMode['task-1'] = true;
+    mockStore.hideTaskChangedFiles = true;
+    mockStore.focusedPanel['task-1'] = 'ai-terminal';
+
+    navigateColumn('right');
+
+    expect(mockStore.focusedPanel['task-1']).toBe('notes');
+  });
+
+  it('offers only the title, agent and prompt while the agent is maximized', () => {
+    setTask('task-1', { shellAgentIds: ['shell-1'] });
+    mockStore.taskAgentMaximized['task-1'] = true;
+    mockStore.focusedPanel['task-1'] = 'title';
+
+    navigateRow('down');
+    expect(mockStore.focusedPanel['task-1']).toBe('ai-terminal:agent-1');
+
+    navigateRow('down');
+    expect(mockStore.focusedPanel['task-1']).toBe('prompt');
+
+    navigateRow('down');
+    expect(mockStore.focusedPanel['task-1']).toBe('prompt');
   });
 
   it('always enters the top-right panel when moving right from ai-terminal in split mode', () => {

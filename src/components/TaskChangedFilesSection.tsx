@@ -25,6 +25,7 @@ import type { ChangeTourController } from '../lib/create-change-tour';
 import type { UnderstandingTourState } from '../lib/create-understanding-tour';
 import { getTaskDiffBaseBranch } from '../lib/load-task-diff';
 import { ChangeTourButton } from './ChangeTourButton';
+import { ClosePaneButton } from './ClosePaneButton';
 import { FeatureHint } from './FeatureHint';
 import { askCodeModelLabel } from './understanding/ask-code-label';
 
@@ -153,6 +154,7 @@ export function TaskChangedFilesSection(props: TaskChangedFilesSectionProps) {
             />
           </div>
         </Show>
+        <ClosePaneButton pane="changed-files" />
       </div>
       <Show when={selectedCommitInfo()}>
         {(commit) => (

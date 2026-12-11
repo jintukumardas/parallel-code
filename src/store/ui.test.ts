@@ -27,6 +27,9 @@ type MockStore = {
   sidebarFocusedProjectId: string | null;
   sidebarFocusedTaskId: string | null;
   terminalScreenReaderMode: boolean;
+  taskAgentMaximized: Record<string, boolean>;
+  hideTaskNotes: boolean;
+  hideTaskChangedFiles: boolean;
 };
 
 let mockStore: MockStore;
@@ -64,6 +67,8 @@ vi.mock('./navigation', () => ({
 }));
 
 vi.mock('./focused-panel', () => ({
+  AI_TERMINAL_PANEL: 'ai-terminal',
+  isAiTerminalPanel: (panel: string) => panel === 'ai-terminal' || panel.startsWith('ai-terminal:'),
   setTaskFocusedPanel: mocks.setTaskFocusedPanel,
 }));
 
@@ -88,6 +93,10 @@ import {
   setProjectTasksCollapsed,
   setProjectsCollapsed,
   setTerminalScreenReaderMode,
+  isTaskAgentMaximized,
+  toggleTaskAgentMaximized,
+  isTaskPaneHidden,
+  setTaskPaneHidden,
 } from './ui';
 
 beforeEach(() => {
@@ -112,6 +121,9 @@ beforeEach(() => {
     sidebarFocusedProjectId: null,
     sidebarFocusedTaskId: null,
     terminalScreenReaderMode: false,
+    taskAgentMaximized: {},
+    hideTaskNotes: false,
+    hideTaskChangedFiles: false,
   });
 
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -382,5 +394,54 @@ describe('setTerminalScreenReaderMode', () => {
     setTerminalScreenReaderMode(true);
 
     expect(mockStore.terminalScreenReaderMode).toBe(true);
+  });
+});
+
+describe('toggleTaskAgentMaximized', () => {
+  it('maximizes the active task and moves focus off a pane that hides', () => {
+    mockStore.focusedPanel['task-1'] = 'notes';
+
+    toggleTaskAgentMaximized();
+
+    expect(isTaskAgentMaximized('task-1')).toBe(true);
+    expect(isTaskAgentMaximized('task-2')).toBe(false);
+    expect(mocks.setTaskFocusedPanel).toHaveBeenCalledWith('task-1', 'ai-terminal');
+  });
+
+  it('keeps focus on the prompt, which stays shown', () => {
+    mockStore.focusedPanel['task-1'] = 'prompt';
+
+    toggleTaskAgentMaximized('task-1');
+
+    expect(mocks.setTaskFocusedPanel).not.toHaveBeenCalled();
+  });
+
+  it('restores the panes on a second toggle and ignores an unknown task', () => {
+    toggleTaskAgentMaximized('task-1');
+    toggleTaskAgentMaximized('task-1');
+    toggleTaskAgentMaximized('missing');
+
+    expect(mockStore.taskAgentMaximized).toEqual({});
+  });
+});
+
+describe('setTaskPaneHidden', () => {
+  it('closes a pane in every task and moves focus off it', () => {
+    mockStore.focusedPanel = { 'task-1': 'notes', 'task-2': 'notes' };
+
+    setTaskPaneHidden('notes', true);
+
+    expect(isTaskPaneHidden('notes')).toBe(true);
+    expect(isTaskPaneHidden('changed-files')).toBe(false);
+    // The active task's focus moves with its DOM focus; a background task's only in the store.
+    expect(mocks.setTaskFocusedPanel).toHaveBeenCalledWith('task-1', 'ai-terminal');
+    expect(mockStore.focusedPanel['task-2']).toBe('ai-terminal');
+  });
+
+  it('shows the pane again', () => {
+    setTaskPaneHidden('changed-files', true);
+    setTaskPaneHidden('changed-files', false);
+
+    expect(mockStore.hideTaskChangedFiles).toBe(false);
   });
 });

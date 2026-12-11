@@ -167,6 +167,10 @@ export {
   workspaceViewTransitionTypes,
   toggleBoardView,
   setTaskSplitMode,
+  isTaskPaneHidden,
+  setTaskPaneHidden,
+  isTaskAgentMaximized,
+  toggleTaskAgentMaximized,
   setTerminalFont,
   setTerminalScreenReaderMode,
   applyAppearanceMode,
@@ -244,7 +248,7 @@ export {
   rescheduleTaskStatusPolling,
 } from './taskStatus';
 export type { TaskAttentionState, TaskDotStatus } from './taskStatus';
-export type { WorkspaceView } from './ui';
+export type { ClosableTaskPane, WorkspaceView } from './ui';
 export { setShellLayoutOverride, setTaskShellAutoLayout, getTaskShellLayout } from './shell-layout';
 export { isTaskUnread, noteAgentTerminalInput } from './agentHookStatus';
 export type { TaskAgentHookStatus } from './agentHookStatus';

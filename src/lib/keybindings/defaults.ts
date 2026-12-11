@@ -398,6 +398,18 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     global: true,
   },
   {
+    id: 'app.toggle-agent-maximized',
+    layer: 'app',
+    category: 'App',
+    description: 'Maximize the agent terminal in the active task',
+    platform: 'both',
+    key: 'Enter',
+    modifiers: { cmdOrCtrl: true, shift: true },
+    action: 'toggleAgentMaximized',
+    // Global so it works from inside the agent terminal, where it is most wanted.
+    global: true,
+  },
+  {
     id: 'app.toggle-board-view',
     layer: 'app',
     category: 'App',

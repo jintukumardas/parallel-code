@@ -3,7 +3,7 @@ import { batch } from 'solid-js';
 import { produce, reconcile } from 'solid-js/store';
 import { store, setStore } from './core';
 import { setActiveTask } from './navigation';
-import { setTaskFocusedPanel } from './focused-panel';
+import { AI_TERMINAL_PANEL, isAiTerminalPanel, setTaskFocusedPanel } from './focused-panel';
 import { closeBoard, closeProjectPages, projectPageOpen } from './project-pages';
 import type { LookPreset, AppearanceMode } from '../lib/look';
 import { osIsDark } from '../lib/os-appearance';
@@ -446,6 +446,53 @@ export function toggleBoardView(): void {
 export function setTaskSplitMode(taskId: string, active: boolean): void {
   if (!!store.taskSplitMode[taskId] === active) return;
   setStore('taskSplitMode', taskId, active);
+}
+
+/** A task body pane that can be closed from its heading, in every task at once. */
+export type ClosableTaskPane = 'notes' | 'changed-files';
+
+export function isTaskPaneHidden(pane: ClosableTaskPane): boolean {
+  return pane === 'notes' ? store.hideTaskNotes : store.hideTaskChangedFiles;
+}
+
+export function setTaskPaneHidden(pane: ClosableTaskPane, hidden: boolean): void {
+  setStore(pane === 'notes' ? 'hideTaskNotes' : 'hideTaskChangedFiles', hidden);
+  if (!hidden) return;
+  // Keyboard focus on a pane that just closed would leave the arrow keys nowhere to start.
+  for (const [taskId, panel] of Object.entries(store.focusedPanel)) {
+    if (panel !== pane) continue;
+    if (taskId === store.activeTaskId) setTaskFocusedPanel(taskId, AI_TERMINAL_PANEL);
+    else setStore('focusedPanel', taskId, AI_TERMINAL_PANEL);
+  }
+}
+
+export function isTaskAgentMaximized(taskId: string): boolean {
+  return store.taskAgentMaximized[taskId] === true;
+}
+
+/** The agent terminal fills the task, or the task's other panes come back. */
+export function toggleTaskAgentMaximized(
+  taskId: string | null = store.activeTaskId,
+  on?: boolean,
+): void {
+  if (!taskId || !store.tasks[taskId]) return;
+  const next = on ?? !isTaskAgentMaximized(taskId);
+  if (next === isTaskAgentMaximized(taskId)) return;
+  if (!next) {
+    setStore(
+      'taskAgentMaximized',
+      produce((maximized) => {
+        delete maximized[taskId];
+      }),
+    );
+    return;
+  }
+  setStore('taskAgentMaximized', taskId, true);
+  // Focus on a pane that is about to hide moves to the agent.
+  const panel = store.focusedPanel[taskId];
+  if (panel && panel !== 'title' && panel !== 'prompt' && !isAiTerminalPanel(panel)) {
+    setTaskFocusedPanel(taskId, AI_TERMINAL_PANEL);
+  }
 }
 
 export function setWindowState(windowState: PersistedWindowState): void {

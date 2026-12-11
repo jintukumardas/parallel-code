@@ -36,6 +36,10 @@ export const ACTION_INFO: Record<string, ActionInfo> = {
   switchDocument: { keywords: 'file open', scope: 'document' },
   toggleSidebar: { keywords: 'hide show' },
   toggleFocusMode: { keywords: 'zen maximize tiles layout' },
+  toggleAgentMaximized: {
+    keywords: 'zoom fullscreen expand terminal hide notes panes',
+    scope: 'task',
+  },
   toggleBoardView: { keywords: 'kanban overview' },
   toggleGitHubIssues: { keywords: 'github issues pull requests pr' },
   toggleProjectChat: { keywords: 'coordinator plan planner agent kanban' },

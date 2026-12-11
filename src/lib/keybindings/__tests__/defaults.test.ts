@@ -25,6 +25,7 @@ const APP_LAYER_IDS = [
   'app.new-task-alt',
   'app.toggle-sidebar',
   'app.toggle-focus-mode',
+  'app.toggle-agent-maximized',
   'app.toggle-board-view',
   'app.toggle-github-issues',
   'app.toggle-project-chat',

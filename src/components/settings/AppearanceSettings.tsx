@@ -17,6 +17,7 @@ import {
   setInactiveColumnOpacity,
   setAppearanceMode,
   setCanvasOwnershipBadges,
+  setTaskPaneHidden,
 } from '../../store/store';
 import { PlusIcon } from '../icons';
 import { SettingsCard, SettingsCheckboxRow, SettingsSection } from './settings-ui';
@@ -222,6 +223,18 @@ export function AppearanceSettings(props: { fonts: string[] }) {
           checked={store.showPromptInput}
           onChange={setShowPromptInput}
           description="When hidden, the terminal occupies the full panel and auto-focuses on activation"
+        />
+        <SettingsCheckboxRow
+          label="Show notes in tasks"
+          checked={!store.hideTaskNotes}
+          onChange={(shown) => setTaskPaneHidden('notes', !shown)}
+          description="The notes pane beside the agent terminal. Its × closes it in every task."
+        />
+        <SettingsCheckboxRow
+          label="Show changed files in tasks"
+          checked={!store.hideTaskChangedFiles}
+          onChange={(shown) => setTaskPaneHidden('changed-files', !shown)}
+          description="The changed files pane beside the agent terminal. Its × closes it in every task."
         />
         <div class="settings-font-grid">
           <For each={props.fonts}>

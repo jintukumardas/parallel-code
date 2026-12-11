@@ -706,6 +706,8 @@ export async function saveState(): Promise<void> {
     voiceToursEnabled: store.voiceToursEnabled || undefined,
     voiceSpeed: store.voiceSpeed === 1 ? undefined : store.voiceSpeed,
     documentFullWidth: store.documentFullWidth || undefined,
+    hideTaskNotes: store.hideTaskNotes || undefined,
+    hideTaskChangedFiles: store.hideTaskChangedFiles || undefined,
     coordinatorControlHintDismissed: store.coordinatorControlHintDismissed || undefined,
     preferUiMode: store.preferUiMode || undefined,
     disableClaudeUiMode: store.disableClaudeUiMode || undefined,
@@ -935,6 +937,8 @@ interface LegacyPersistedState {
   voiceSpeed?: unknown;
   taskContext?: unknown;
   documentFullWidth?: unknown;
+  hideTaskNotes?: unknown;
+  hideTaskChangedFiles?: unknown;
   coordinatorControlHintDismissed?: unknown;
   preferUiMode?: unknown;
   disableClaudeUiMode?: unknown;
@@ -1361,6 +1365,8 @@ export async function loadState(): Promise<void> {
       s.voiceToursEnabled = raw.voiceToursEnabled === true;
       s.voiceSpeed = parseVoiceSpeed(raw.voiceSpeed);
       s.documentFullWidth = raw.documentFullWidth === true;
+      s.hideTaskNotes = raw.hideTaskNotes === true;
+      s.hideTaskChangedFiles = raw.hideTaskChangedFiles === true;
 
       s.coordinatorControlHintDismissed = raw.coordinatorControlHintDismissed === true;
 

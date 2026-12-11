@@ -12,6 +12,7 @@ import { theme } from '../lib/theme';
 import { sf } from '../lib/fontScale';
 import { useFocusRegistration } from '../lib/focus-registration';
 import { ArrowDownIcon } from './icons';
+import { ClosePaneButton } from './ClosePaneButton';
 import { SUPPORT_PANE_MIN_HEIGHT } from '../lib/layout-sizes';
 import { UnderstandButton } from './understanding/UnderstandButton';
 import { HoverHint } from './understanding/HoverHint';
@@ -115,7 +116,8 @@ export function TaskNotesBody(props: TaskNotesBodyProps) {
       onPointerDown={() => setTaskFocusedPanel(props.task.id, 'notes')}
     >
       <div class="task-pane-heading" style={{ 'font-size': sf(11) }}>
-        Notes
+        <span style={{ flex: '1' }}>Notes</span>
+        <ClosePaneButton pane="notes" />
       </div>
       <div
         style={{

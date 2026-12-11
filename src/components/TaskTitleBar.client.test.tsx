@@ -312,7 +312,14 @@ it('orders task decisions, view controls, and close', () => {
   const labels = [...container.querySelectorAll('.task-title-actions button')].map(
     (item) => item.getAttribute('aria-label') ?? item.textContent?.trim(),
   );
-  expect(labels).toEqual(['Finish', 'Later', 'Open canvas', 'Focus on this task', 'Close task']);
+  expect(labels).toEqual([
+    'Finish',
+    'Later',
+    'Open canvas',
+    expect.stringMatching(/^Maximize the agent terminal/),
+    'Focus on this task',
+    'Close task',
+  ]);
 });
 
 it('offers running snooze presets directly in a submenu without a dialog', () => {
@@ -454,4 +461,21 @@ it.each([
     expect(store.tasks.one.snoozedUntil).toBeGreaterThanOrEqual(now + hours * 3_600_000),
   );
   expect(store.tasks.one.collapsed === true).toBe(mode === 'Snooze · stop agents');
+});
+
+it('maximizes the agent terminal from the header and restores the panes', () => {
+  setStore('taskAgentMaximized', reconcile({}));
+  const maximize = () =>
+    [...container.querySelectorAll<HTMLButtonElement>('.task-title-actions button')].find((b) =>
+      /agent terminal|Show notes/.test(b.getAttribute('aria-label') ?? ''),
+    );
+
+  maximize()?.click();
+  expect(store.taskAgentMaximized.one).toBe(true);
+  expect(maximize()?.getAttribute('aria-pressed')).toBe('true');
+  expect(maximize()?.getAttribute('aria-label')).toMatch(/^Show notes, changes and shells again/);
+
+  maximize()?.click();
+  expect(store.taskAgentMaximized.one).toBeUndefined();
+  expect(maximize()?.getAttribute('aria-pressed')).toBe('false');
 });

@@ -2625,6 +2625,39 @@ describe('document full width persistence', () => {
   });
 });
 
+describe('closed task panes persistence', () => {
+  function stateJson(extra: Record<string, unknown>): string {
+    return JSON.stringify({
+      projects: [],
+      lastProjectId: null,
+      lastAgentId: null,
+      taskOrder: [],
+      collapsedTaskOrder: [],
+      tasks: {},
+      activeTaskId: null,
+      sidebarVisible: true,
+      ...extra,
+    });
+  }
+
+  async function lastSaved(): Promise<Record<string, unknown>> {
+    mockInvoke.mockResolvedValueOnce(undefined);
+    await saveState();
+    const lastCall = mockInvoke.mock.calls[mockInvoke.mock.calls.length - 1];
+    return JSON.parse(lastCall[1].json) as Record<string, unknown>;
+  }
+
+  it('round-trips closed panes and leaves open ones out of the file', async () => {
+    mockInvoke.mockResolvedValueOnce(stateJson({ hideTaskNotes: true, hideTaskChangedFiles: 1 }));
+    await loadState();
+    expect(store.hideTaskNotes).toBe(true);
+    expect(store.hideTaskChangedFiles).toBe(false);
+    const saved = await lastSaved();
+    expect(saved.hideTaskNotes).toBe(true);
+    expect(saved.hideTaskChangedFiles).toBeUndefined();
+  });
+});
+
 describe('feature tips persistence', () => {
   function stateJson(extra: Record<string, unknown>): string {
     return JSON.stringify({

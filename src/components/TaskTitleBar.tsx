@@ -12,12 +12,15 @@ import {
   isTaskCanvasVisible,
   openTaskCanvas,
   closeTaskCanvas,
+  isTaskAgentMaximized,
+  toggleTaskAgentMaximized,
 } from '../store/store';
 import { EditableText, type EditableTextHandle } from './EditableText';
 import { IconButton } from './IconButton';
 import { MoreMenu } from './chat/MoreMenu';
 import { StatusDot, getDotTooltip } from './StatusDot';
 import {
+  AgentMaximizeIcon,
   CheckCircleIcon,
   ClockIcon,
   CloseIcon,
@@ -275,6 +278,16 @@ export function TaskTitleBar(props: TaskTitleBarProps) {
             }
             title={isTaskCanvasVisible(props.task) ? 'Close canvas' : 'Open canvas'}
             pressed={isTaskCanvasVisible(props.task)}
+          />
+          <IconButton
+            icon={<AgentMaximizeIcon />}
+            onClick={() => toggleTaskAgentMaximized(props.task.id)}
+            title={`${
+              isTaskAgentMaximized(props.task.id)
+                ? 'Show notes, changes and shells again'
+                : 'Maximize the agent terminal'
+            }${shortcutHint('app.toggle-agent-maximized')}`}
+            pressed={isTaskAgentMaximized(props.task.id)}
           />
           <IconButton
             icon={<CollapseAltIcon />}

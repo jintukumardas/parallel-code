@@ -2,7 +2,9 @@ import { DelegationPanel } from './DelegationPanel';
 import { DetachFromParentButton } from './DetachFromParentButton';
 import { canUsePeerComposer, usePeerComposer } from '../store/delegation';
 import {
+  Match,
   Show,
+  Switch,
   createSignal,
   createEffect,
   createMemo,
@@ -35,6 +37,7 @@ import {
   setAgentTourFocus,
   isTaskPromptInputShown,
   runsInDocker,
+  isTaskAgentMaximized,
 } from '../store/store';
 import { markFeatureHintSeen } from '../store/onboarding';
 import { useFocusRegistration } from '../lib/focus-registration';
@@ -44,7 +47,11 @@ import {
   scheduleTaskFocus,
 } from '../store/focused-panel';
 import { ResizablePanel, type PanelChild } from './ResizablePanel';
-import { CANVAS_DEFAULT_WIDTH, CANVAS_MIN_WIDTH } from '../lib/layout-sizes';
+import {
+  CANVAS_DEFAULT_WIDTH,
+  CANVAS_MIN_WIDTH,
+  SUPPORT_PANE_MIN_HEIGHT,
+} from '../lib/layout-sizes';
 import type { EditableTextHandle } from './EditableText';
 import { PromptInput, type PromptInputHandle } from './PromptInput';
 import { CloseTaskDialog } from './CloseTaskDialog';
@@ -260,7 +267,7 @@ function TaskPanelBody(props: TaskPanelProps) {
   // cards as a pane instead (see `cardsChild`).
   const cardsOn = () =>
     props.task.agentIds.length > 0 && enabledCards(props.task.projectId).length > 0;
-  const showCardLine = () => cardsOn() && !useSplit();
+  const showCardLine = () => cardsOn() && !splitShown();
   // Pins are settings, so the pin row never comes and goes with values; the one
   // exception is Confidence, whose pins wait for a rating, so a row holding only
   // them appears once, when the first rating arrives.
@@ -579,10 +586,21 @@ function TaskPanelBody(props: TaskPanelProps) {
     }
   });
 
+  // Notes and changed files can be closed from their headings, in every task.
+  const notesHidden = () => store.hideTaskNotes;
+  const filesHidden = () => store.hideTaskChangedFiles || isGitUnavailable();
+  // Maximized, the agent terminal and its prompt are all the task body shows.
+  const agentMaximized = () => isTaskAgentMaximized(props.task.id);
+  // The side column is worth its width only while it has something in it;
+  // an empty shell section is just its toolbar, which fits above the agent.
+  const sideColumnHasContent = () =>
+    cardsOn() || props.task.shellAgentIds.length > 0 || !notesHidden() || !filesHidden();
+  const splitShown = () => useSplit() && !agentMaximized() && sideColumnHasContent();
+
   // Mirror split state into the store so keyboard navigation (focus.ts)
   // can build the correct grid for this task.
   createEffect(() => {
-    setTaskSplitMode(props.task.id, useSplit());
+    setTaskSplitMode(props.task.id, splitShown());
   });
   onCleanup(() => setTaskSplitMode(props.task.id, false));
 
@@ -796,7 +814,8 @@ function TaskPanelBody(props: TaskPanelProps) {
       changes={changesLink()}
     />
   );
-  const canvasVisible = () => isTaskCanvasVisible(props.task);
+  // A maximized agent covers the canvas too; closing it is left to its own button.
+  const canvasVisible = () => isTaskCanvasVisible(props.task) && !agentMaximized();
   const mindMapActive = () => props.task.canvasActiveTab === 'mindmap';
   const graphActive = () => mindMapActive() || props.task.canvasActiveTab === 'reasoning';
   // A focused tile is the whole window, so a graph tab gets about two thirds
@@ -990,27 +1009,34 @@ function TaskPanelBody(props: TaskPanelProps) {
   // Stack-mode row containing notes (absorbs horizontally) and changed files.
   // Keep the same floor and flex share while typing or receiving files so the
   // supporting panes stay visible without resizing the terminal underneath.
+  // With one of the two closed, the other takes the whole row.
+  const notesAndFilesMinHeight = () =>
+    notesHidden() ? SUPPORT_PANE_MIN_HEIGHT : notesMinHeight(props.task);
   const notesAndFilesChild: PanelChild = {
     id: 'notes-files',
     get minSize() {
-      return notesMinHeight(props.task);
+      return notesAndFilesMinHeight();
     },
     absorberWeight: 0.35,
     content: () => (
-      <div style={{ height: '100%', 'min-height': `${notesMinHeight(props.task)}px` }}>
-        {isGitUnavailable() ? (
-          notesBodyEl
-        ) : (
-          <ResizablePanel
-            direction="horizontal"
-            persistKey={`task:${props.task.id}:notes-split`}
-            absorberIds={['notes', 'changed-files']}
-            children={[notesChild, changedFilesChild]}
-          />
-        )}
+      <div style={{ height: '100%', 'min-height': `${notesAndFilesMinHeight()}px` }}>
+        <Switch
+          fallback={
+            <ResizablePanel
+              direction="horizontal"
+              persistKey={`task:${props.task.id}:notes-split`}
+              absorberIds={['notes', 'changed-files']}
+              children={[notesChild, changedFilesChild]}
+            />
+          }
+        >
+          <Match when={filesHidden()}>{notesBodyEl}</Match>
+          <Match when={notesHidden()}>{changedFilesEl}</Match>
+        </Switch>
       </div>
     ),
   };
+  const notesOrFilesShown = () => !notesHidden() || !filesHidden();
 
   // The task body left of the canvas. Created once so toggling the canvas
   // column reparents it instead of remounting the terminal.
@@ -1021,15 +1047,14 @@ function TaskPanelBody(props: TaskPanelProps) {
     >
       <div style={{ flex: '1', 'min-height': '0' }}>
         {/* Layout flips swap containers; the terminal, composer, notes, and canvas stay mounted. */}
-        <Show
-          when={useSplit()}
+        <Switch
           fallback={
             <ResizablePanel
               direction="vertical"
               persistKey={`task:${props.task.id}`}
               absorberIds={['notes-files', 'ai-terminal']}
               children={[
-                notesAndFilesChild,
+                ...(notesOrFilesShown() ? [notesAndFilesChild] : []),
                 shellSectionChild,
                 aiTerminalChild,
                 ...(promptBoxShown() ? [promptInputChild] : []),
@@ -1037,62 +1062,74 @@ function TaskPanelBody(props: TaskPanelProps) {
             />
           }
         >
-          <ResizablePanel
-            direction="horizontal"
-            persistKey={`task:${props.task.id}:split-cols`}
-            absorberIds={['left-col']}
-            children={[
-              {
-                id: 'left-col',
-                minSize: 420,
-                content: () => (
-                  <ResizablePanel
-                    direction="vertical"
-                    persistKey={`task:${props.task.id}:split-left`}
-                    absorberIds={['ai-terminal']}
-                    children={[aiTerminalChild, ...(promptBoxShown() ? [promptInputChild] : [])]}
-                  />
-                ),
-              },
-              {
-                id: 'right-col',
-                resizeLabel: 'Resize side panel',
-                minSize: 360,
-                defaultSize: 420,
-                content: () => (
-                  <ResizablePanel
-                    direction="vertical"
-                    class="task-side-stack"
-                    persistKey={`task:${props.task.id}:split-right`}
-                    // An empty shell is just its toolbar, so without shells the
-                    // changed files (or notes, without git) take the free height
-                    // instead of leaving it blank below a capped pane.
-                    absorberIds={[
-                      props.task.shellAgentIds.length > 0
-                        ? 'shell-section'
-                        : isGitUnavailable()
-                          ? 'notes'
-                          : 'changed-files',
-                    ]}
-                    // Vertical pins don't shrink, so pinned or dragged panels can
-                    // outgrow the column; scroll keeps them and their handles reachable.
-                    style={{
-                      height: '100%',
-                      'max-height': '100%',
-                      overflow: 'auto',
-                    }}
-                    children={[
-                      ...(cardsOn() ? [cardsChild] : []),
-                      ...(isGitUnavailable() ? [] : [changedFilesChild]),
-                      notesChild,
-                      shellSectionChild,
-                    ]}
-                  />
-                ),
-              },
-            ]}
-          />
-        </Show>
+          <Match when={agentMaximized()}>
+            <ResizablePanel
+              direction="vertical"
+              persistKey={`task:${props.task.id}:maximized`}
+              absorberIds={['ai-terminal']}
+              children={[aiTerminalChild, ...(promptBoxShown() ? [promptInputChild] : [])]}
+            />
+          </Match>
+          <Match when={splitShown()}>
+            <ResizablePanel
+              direction="horizontal"
+              persistKey={`task:${props.task.id}:split-cols`}
+              absorberIds={['left-col']}
+              children={[
+                {
+                  id: 'left-col',
+                  minSize: 420,
+                  content: () => (
+                    <ResizablePanel
+                      direction="vertical"
+                      persistKey={`task:${props.task.id}:split-left`}
+                      absorberIds={['ai-terminal']}
+                      children={[aiTerminalChild, ...(promptBoxShown() ? [promptInputChild] : [])]}
+                    />
+                  ),
+                },
+                {
+                  id: 'right-col',
+                  resizeLabel: 'Resize side panel',
+                  minSize: 360,
+                  defaultSize: 420,
+                  content: () => (
+                    <ResizablePanel
+                      direction="vertical"
+                      class="task-side-stack"
+                      persistKey={`task:${props.task.id}:split-right`}
+                      // An empty shell is just its toolbar, so without shells the
+                      // changed files (or notes, when files are closed or there is
+                      // no git) take the free height instead of leaving it blank.
+                      absorberIds={[
+                        props.task.shellAgentIds.length > 0
+                          ? 'shell-section'
+                          : !filesHidden()
+                            ? 'changed-files'
+                            : !notesHidden()
+                              ? 'notes'
+                              : 'cards',
+                      ]}
+                      // Vertical pins don't shrink, so pinned or dragged panels can
+                      // outgrow the column; scroll keeps them and their handles reachable.
+                      style={{
+                        height: '100%',
+                        'max-height': '100%',
+                        overflow: 'auto',
+                      }}
+                      children={[
+                        ...(cardsOn() ? [cardsChild] : []),
+                        ...(filesHidden() ? [] : [changedFilesChild]),
+                        ...(notesHidden() ? [] : [notesChild]),
+                        shellSectionChild,
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </Match>
+        </Switch>
       </div>
     </div>
   );

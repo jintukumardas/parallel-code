@@ -3145,6 +3145,32 @@ textarea::placeholder {
   font-weight: 500;
 }
 
+/* Closing a pane is routine: muted until hovered, never an accent. */
+.task-pane-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-right: -6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out);
+}
+
+.task-pane-close:hover,
+.task-pane-close:focus-visible {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
 /* The editor geometry must stay the same when the first character is entered. */
 .task-notes-body textarea {
   box-sizing: border-box;

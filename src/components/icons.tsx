@@ -875,6 +875,16 @@ export function PanelRightIcon(props: IconProps): JSX.Element {
   );
 }
 
+/** A window holding only a prompt: the agent terminal fills the task. */
+export function AgentMaximizeIcon(props: IconProps): JSX.Element {
+  return (
+    <StrokeSvgIcon {...props} strokeWidth="1.5" roundCaps roundJoins>
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" />
+      <path d="M4.75 6.25 6.75 8l-2 1.75M8.5 10h2.75" />
+    </StrokeSvgIcon>
+  );
+}
+
 /** Corners-in brackets: shown while unfocused as the enter-focus affordance in the document workspace, and always on the task title bar. */
 export function CollapseAltIcon(props: IconProps): JSX.Element {
   return (

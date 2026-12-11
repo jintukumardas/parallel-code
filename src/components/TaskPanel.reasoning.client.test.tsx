@@ -56,6 +56,13 @@ const terminalDialog = vi.hoisted(() => ({ open: () => {} }));
 const projectStub = vi.hoisted(() => ({ value: undefined as unknown }));
 const viewport = vi.hoisted(() => ({ set: (_taskId: string, _visibility: string) => {} }));
 const focusedPanel = vi.hoisted(() => ({ set: (_panel: string | undefined) => {} }));
+const layout = vi.hoisted(() => ({
+  set: (_patch: {
+    hideTaskNotes?: boolean;
+    hideTaskChangedFiles?: boolean;
+    taskAgentMaximized?: Record<string, boolean>;
+  }) => {},
+}));
 // How long the canvas document says it is; the canvas offers a tour of a long one only.
 const canvasDoc = vi.hoisted(() => ({ chars: 0 }));
 
@@ -86,7 +93,11 @@ vi.mock('../store/store', async () => {
     docTourCards: false,
     agentTourFocus: false,
     pendingAction: null as unknown,
+    hideTaskNotes: false,
+    hideTaskChangedFiles: false,
+    taskAgentMaximized: {} as Record<string, boolean>,
   });
+  layout.set = (patch) => setStore(patch);
   pending.set = (action: unknown) => setStore('pendingAction', action);
   parentNavigation.setCollapsed = (value: boolean) =>
     setStore('tasks', 'parent', 'collapsed', value);
@@ -133,6 +144,7 @@ vi.mock('../store/store', async () => {
     setAgentTourFocus: (on: boolean) => setStore('agentTourFocus', on),
     // One card stands in for all of them, so cards follow the master switch.
     enabledCards: () => (store.showCards ? [{ id: 'notes', slots: [] }] : []),
+    isTaskAgentMaximized: (taskId: string) => store.taskAgentMaximized[taskId] === true,
     isTaskPromptInputShown: (task?: { promptInputRevealed?: boolean }) =>
       store.showPromptInput || task?.promptInputRevealed === true,
     showCanvasContext: vi.fn(),
@@ -1799,4 +1811,75 @@ it.each([
   const shown = document.querySelector(field);
   expect(shown).not.toBeNull();
   expect(shown?.closest('[hidden]')).toBeNull();
+});
+
+it('leaves closed panes out of the stack and gives the row to the one still open', () => {
+  const { container } = mountEmptyTask();
+  const terminal = container.querySelector('.test-terminal');
+  expect(container.querySelector('.test-notes')).not.toBeNull();
+  expect(container.querySelector('.test-files')).not.toBeNull();
+
+  layout.set({ hideTaskNotes: true });
+  expect(container.querySelector('.test-notes')).toBeNull();
+  const filesCell = expectDefined(
+    container.querySelector('.test-files')?.closest<HTMLElement>('.rp-cell'),
+  );
+  // Alone, changed files fill the row instead of sharing it with an empty notes cell.
+  expect(filesCell.parentElement?.closest('.rp-cell')?.querySelector('.test-notes')).toBeFalsy();
+
+  layout.set({ hideTaskChangedFiles: true });
+  expect(container.querySelector('.test-files')).toBeNull();
+  // The terminal is moved, never rebuilt.
+  expect(container.querySelector('.test-terminal')).toBe(terminal);
+
+  layout.set({ hideTaskNotes: false, hideTaskChangedFiles: false });
+  expect(container.querySelector('.test-notes')).not.toBeNull();
+  expect(container.querySelector('.test-files')).not.toBeNull();
+});
+
+it('drops the side column once nothing is left in it, putting the shell toolbar above the agent', () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+  try {
+    toggleFocusMode(true);
+    setShowCards(false);
+    const { container } = mountEmptyTask();
+    const terminal = container.querySelector('.test-terminal');
+    const shells = expectDefined(container.querySelector('.test-shells'));
+    expect(shells.closest('.task-side-stack')).not.toBeNull();
+
+    layout.set({ hideTaskNotes: true, hideTaskChangedFiles: true });
+
+    expect(container.querySelector('.task-side-stack')).toBeNull();
+    expect(container.querySelector('.test-shells')).not.toBeNull();
+    expect(container.querySelector('.test-terminal')).toBe(terminal);
+  } finally {
+    layout.set({ hideTaskNotes: false, hideTaskChangedFiles: false });
+    setShowCards(true);
+    toggleFocusMode(false);
+    width.mockRestore();
+  }
+});
+
+it('maximized, shows only the agent terminal and its prompt, keeping the terminal mounted', () => {
+  const { container } = mountEmptyTask();
+  const terminal = container.querySelector('.test-terminal');
+  const notes = container.querySelector('.test-notes');
+  // The stub always shows the canvas, so maximizing has something to cover.
+  expect(container.querySelector('.task-canvas-panel')).not.toBeNull();
+
+  layout.set({ taskAgentMaximized: { task: true } });
+
+  expect(container.querySelector('.test-terminal')).toBe(terminal);
+  expect(container.querySelector('.test-prompt')).not.toBeNull();
+  expect(container.querySelector('.test-notes')).toBeNull();
+  expect(container.querySelector('.test-files')).toBeNull();
+  expect(container.querySelector('.test-shells')).toBeNull();
+  expect(container.querySelector('.task-canvas-panel')).toBeNull();
+
+  layout.set({ taskAgentMaximized: {} });
+
+  expect(container.querySelector('.test-terminal')).toBe(terminal);
+  // Restored panes are the same elements, with whatever was typed in them.
+  expect(container.querySelector('.test-notes')).toBe(notes);
+  expect(container.querySelector('.test-files')).not.toBeNull();
 });

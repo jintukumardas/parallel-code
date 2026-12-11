@@ -128,6 +128,8 @@ export function structuralSnapshot(): string {
     askCodeModel: store.askCodeModel,
     keybindingMigrationDismissed: store.keybindingMigrationDismissed,
     documentFullWidth: store.documentFullWidth,
+    hideTaskNotes: store.hideTaskNotes,
+    hideTaskChangedFiles: store.hideTaskChangedFiles,
     tasks: Object.fromEntries(
       persistedTaskIds().map((id) => {
         const t = store.tasks[id];

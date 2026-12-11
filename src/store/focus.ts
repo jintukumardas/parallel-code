@@ -127,13 +127,36 @@ function shellRows(taskId: string, shellCount: number): string[][] {
 function buildGrid(panelId: string): string[][] {
   const grid = buildMainGrid(panelId);
   const task = store.tasks[panelId];
-  // The canvas spans the task body to the right of either main layout.
-  return task && isTaskCanvasVisible(task)
+  // The canvas spans the task body to the right of either main layout; a
+  // maximized agent covers it.
+  return task && isTaskCanvasVisible(task) && !store.taskAgentMaximized[panelId]
     ? grid.map((row, index) => (index === 0 ? row : [...row, 'canvas']))
     : grid;
 }
 
+/** The task body as rendered: closed panes left out, and only the agent while maximized. */
 function buildMainGrid(panelId: string): string[][] {
+  const task = store.tasks[panelId];
+  if (task && store.taskAgentMaximized[panelId] && !isDocumentAgentTaskId(panelId)) {
+    const grid: string[][] = [['title'], aiTerminalPanels(task)];
+    if (isTaskPromptInputShown(task)) grid.push(['prompt']);
+    return grid;
+  }
+  const hidden = new Set<string>();
+  if (store.hideTaskNotes) hidden.add('notes');
+  if (store.hideTaskChangedFiles) hidden.add('changed-files');
+  const grid = buildLayoutGrid(panelId);
+  if (hidden.size === 0) return grid;
+  // A split row that only paired the agent column with a closed pane goes too:
+  // the agent spans other rows, and → from it should reach a pane still shown.
+  return grid.flatMap((row) => {
+    const kept = row.filter((cell) => !hidden.has(cell));
+    if (kept.length === row.length) return [row];
+    return kept.length === 0 || kept.every(isAiTerminalPanel) ? [] : [kept];
+  });
+}
+
+function buildLayoutGrid(panelId: string): string[][] {
   const task = store.tasks[panelId];
   if (task) {
     const toolbarCols = shellToolbarPanels(task);
